@@ -64,7 +64,7 @@ Os registros são montados em tempo de execução a partir da própria tabela de
 
 O valor do aluguel é informado em dólares americanos: o campo **Valor** identifica `(USD)` e a moeda fica fixa em `USD`, sem controle para trocá-la. Registros salvos antes dessa regra e linhas importadas com outra sigla são normalizados para `USD` ao carregar ou importar; o número informado não é convertido.
 
-O dashboard traz um card ao lado de **Programa concluído** com os totais mensais em dólar: **AME total**, **Aluguel total** e **Diferença total**. O card de **Efetivo total** é compacto e o de totais ocupa duas colunas, para que os três valores caibam sem cortes. A diferença é somada somente nos registros que têm AME e aluguel, como na relação.
+O dashboard traz um card ao lado de **Programa concluído** com os totais mensais em dólar: **AME total**, **Aluguel total** e **Diferença total**. O card de **Efetivo total** é compacto e o de totais ocupa duas colunas, para que os três valores caibam sem cortes. No card, **Diferença total = AME total − Aluguel total**; na relação, a diferença continua sendo calculada por militar.
 
 ## Estrutura
 

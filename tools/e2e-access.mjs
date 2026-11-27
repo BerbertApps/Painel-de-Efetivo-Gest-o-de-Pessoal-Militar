@@ -216,14 +216,11 @@ try {
     const anterior = card && card.previousElementSibling;
     let ame = 0;
     let aluguel = 0;
-    let diferenca = 0;
     for (const m of militares) {
       const a = ameMensal(m);
       if (a.valor != null) ame += Math.round(a.valor * 100);
       const al = aluguelMensalCentavos(m);
       if (al != null) aluguel += al;
-      const dif = diferencaAluguel(m, a);
-      if (dif != null) diferenca += dif;
     }
     const linhas = card ? [...card.querySelectorAll('.total-linha')].map((r) => ({
       rotulo: r.querySelector('span').textContent.trim(),
@@ -259,10 +256,12 @@ try {
           < parseFloat(getComputedStyle(valorStatus).fontSize)),
       linhasNoCard,
       linhas,
+      diferencaSubtraiTotais: linhas.length === 3
+        && linhas[2].valor === formatarUSD(ame - aluguel),
       esperado: {
         ame: formatarUSD(ame),
         aluguel: formatarUSD(aluguel),
-        diferenca: formatarUSD(diferenca),
+        diferenca: formatarUSD(ame - aluguel),
       },
     };
   });
@@ -275,6 +274,9 @@ try {
       && painelFinanceiro.linhas[0].valor === painelFinanceiro.esperado.ame
       && painelFinanceiro.linhas[1].valor === painelFinanceiro.esperado.aluguel
       && painelFinanceiro.linhas[2].valor === painelFinanceiro.esperado.diferenca,
+    JSON.stringify(painelFinanceiro));
+  ok('Diferença total é AME total menos Aluguel total',
+    painelFinanceiro.diferencaSubtraiTotais,
     JSON.stringify(painelFinanceiro));
   ok('Efetivo total ficou menor e os totais mensais cabem no container',
     painelFinanceiro.financeiroMaisLargo

@@ -2935,21 +2935,22 @@ function renderCrumbs() {
   });
 }
 
-/* Soma dos valores mensais exibidos na relação. A diferença entra apenas nos
-   registros que têm AME e aluguel, seguindo a mesma regra da coluna. */
+/* Soma dos valores mensais exibidos na relação. No card, a diferença é a
+   subtração direta dos dois totais, e não a soma das diferenças por militar. */
 function totaisFinanceiros() {
   let ame = 0;
   let aluguel = 0;
-  let diferenca = 0;
   for (const m of militares) {
     const a = ameMensal(m);
     if (a.valor != null) ame += Math.round(a.valor * 100);
     const al = aluguelMensalCentavos(m);
     if (al != null) aluguel += al;
-    const dif = diferencaAluguel(m, a);
-    if (dif != null) diferenca += dif;
   }
-  return { ame: formatarUSD(ame), aluguel: formatarUSD(aluguel), diferenca: formatarUSD(diferenca) };
+  return {
+    ame: formatarUSD(ame),
+    aluguel: formatarUSD(aluguel),
+    diferenca: formatarUSD(ame - aluguel)
+  };
 }
 
 function cardTotaisFinanceiros() {
@@ -2957,7 +2958,7 @@ function cardTotaisFinanceiros() {
   const d = document.createElement("div");
   d.className = "stat financeiro";
   d.id = "statFinanceiro";
-  d.title = "Diferença somada somente nos registros com AME e aluguel.";
+  d.title = "Diferença total = AME total − Aluguel total.";
 
   const lab = document.createElement("span");
   lab.className = "eyebrow";
