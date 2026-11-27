@@ -231,11 +231,33 @@ try {
     })) : [];
     const ca = card && card.getBoundingClientRect();
     const pa = anterior && anterior.getBoundingClientRect();
+    const hero = document.querySelector('#stats .stat.hero');
+    const ha = hero && hero.getBoundingClientRect();
+    const linhasNoCard = card
+      ? [...card.querySelectorAll('.total-linha')].every((r) => {
+        const ra = r.getBoundingClientRect();
+        const forte = r.querySelector('strong');
+        const fa = forte.getBoundingClientRect();
+        return ra.left >= ca.left && ra.right <= ca.right
+          && fa.left >= ca.left && fa.right <= ca.right
+          && r.scrollWidth <= r.clientWidth + 1
+          && forte.scrollWidth <= forte.clientWidth + 1;
+      })
+      : false;
+    const valorEfetivo = hero && hero.querySelector('.value');
+    const valorStatus = document.querySelector('#stats .stat:nth-child(2) .value');
     return {
       cartoes: document.querySelectorAll('#stats .stat').length,
       anterior: anterior && anterior.querySelector('.eyebrow').textContent.trim(),
       rotulo: card && card.querySelector('.eyebrow').textContent.trim(),
       mesmaLinha: !!(ca && pa && Math.abs(ca.top - pa.top) < 2),
+      efetivoLargura: ha && ha.width,
+      financeiroLargura: ca && ca.width,
+      financeiroMaisLargo: !!(ha && ca && ca.width > ha.width * 1.5),
+      efetivoMenor: !!(valorEfetivo && valorStatus
+        && parseFloat(getComputedStyle(valorEfetivo).fontSize)
+          < parseFloat(getComputedStyle(valorStatus).fontSize)),
+      linhasNoCard,
       linhas,
       esperado: {
         ame: formatarUSD(ame),
@@ -253,6 +275,11 @@ try {
       && painelFinanceiro.linhas[0].valor === painelFinanceiro.esperado.ame
       && painelFinanceiro.linhas[1].valor === painelFinanceiro.esperado.aluguel
       && painelFinanceiro.linhas[2].valor === painelFinanceiro.esperado.diferenca,
+    JSON.stringify(painelFinanceiro));
+  ok('Efetivo total ficou menor e os totais mensais cabem no container',
+    painelFinanceiro.financeiroMaisLargo
+      && painelFinanceiro.efetivoMenor
+      && painelFinanceiro.linhasNoCard,
     JSON.stringify(painelFinanceiro));
 
   ok('todo militar cadastrado recebe exatamente uma conta do tipo Usuário',

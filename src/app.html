@@ -197,8 +197,15 @@ main > *{min-width:0}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:var(--space-md)}
 .stat{background:var(--surface);border:1px solid var(--line);border-radius:var(--rounded-lg);padding:24px}
 .stat .value{font-family:var(--font-display);font-size:4.5rem;line-height:.95;letter-spacing:-.015em;margin:6px 0 2px}
-.stat.hero{grid-column:span 2}
-@media (max-width:640px){.stat.hero{grid-column:span 1}.stat .value{font-size:3rem}}
+/* O card de efetivo é compacto; o financeiro precisa de mais largura para
+   mostrar os três totais sem cortar os valores. */
+.stat.hero{grid-column:span 1}
+.stat.hero .value{font-size:3.5rem}
+.stat.financeiro{grid-column:span 2}
+@media (max-width:640px){
+  .stat.hero,.stat.financeiro{grid-column:span 1}
+  .stat .value{font-size:3rem}
+}
 .stat .value.ok{color:var(--st-ok)}
 .stat .value.warn{color:var(--st-warn)}
 .stat .value.done{color:var(--st-done)}
