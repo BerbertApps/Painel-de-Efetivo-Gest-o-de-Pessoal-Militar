@@ -202,6 +202,21 @@ main > *{min-width:0}
 .stat .value.ok{color:var(--st-ok)}
 .stat .value.warn{color:var(--st-warn)}
 .stat .value.done{color:var(--st-done)}
+/* Card financeiro: três totais no mesmo container, sem o número gigante. */
+.stat.financeiro .total-linha{
+  display:flex;justify-content:space-between;align-items:baseline;gap:10px;
+  padding:7px 0;border-bottom:1px solid var(--line-faint);
+}
+.stat.financeiro .total-linha:nth-last-of-type(2){border-bottom:0}
+.stat.financeiro .total-linha span{
+  font-family:var(--font-label);font-size:.72rem;letter-spacing:.03em;
+  color:var(--secondary);white-space:nowrap;
+}
+.stat.financeiro .total-linha strong{
+  font-family:var(--font-label);font-size:.85rem;font-weight:500;
+  white-space:nowrap;
+}
+@media (max-width:640px){.stat.financeiro .total-linha{flex-wrap:wrap;gap:2px}}
 
 /* LED dot — flat ring + solid core, no glow */
 .led{width:9px;height:9px;border-radius:50%;display:inline-block;flex:0 0 auto;position:relative}
@@ -564,6 +579,9 @@ tbody td{padding:12px 12px 12px 0;border-bottom:1px solid var(--line-faint);vert
 tbody tr:last-child td{border-bottom:0}
 td.cell-num{font-family:var(--font-label);font-size:.75rem;letter-spacing:.04em;color:var(--secondary);white-space:nowrap}
 td.cell-num.diferenca-negativa{color:var(--st-done)}
+/* As datas do período ficam em linhas separadas, na mesma coluna. */
+td.cell-periodo .periodo-data{display:block}
+td.cell-periodo .periodo-data + .periodo-data{margin-top:2px}
 /* O valor do AME abre o mesmo tipo de informativo da barra de Progresso. */
 .ame-valor{
   background:none;border:0;padding:0;margin:0;font:inherit;letter-spacing:inherit;
@@ -1007,6 +1025,11 @@ html.logado .login-screen{display:none}
     border-bottom:1px solid #bbb;padding-bottom:3px;
   }
   .print-table{width:100%;border-collapse:collapse;font-size:9pt}
+  /* A relação impressa tem duas colunas a mais que a ficha, então usa uma
+     grade mais compacta para continuar cabendo na página. */
+  .print-table.relacao-impressa{font-size:8pt}
+  .print-table.relacao-impressa th,
+  .print-table.relacao-impressa td{padding:3px 4px}
   .print-table th,.print-table td{
     border:1px solid #bbb;padding:4px 6px;text-align:left;vertical-align:top;
   }
@@ -2905,6 +2928,57 @@ function renderCrumbs() {
   });
 }
 
+/* Soma dos valores mensais exibidos na relação. A diferença entra apenas nos
+   registros que têm AME e aluguel, seguindo a mesma regra da coluna. */
+function totaisFinanceiros() {
+  let ame = 0;
+  let aluguel = 0;
+  let diferenca = 0;
+  for (const m of militares) {
+    const a = ameMensal(m);
+    if (a.valor != null) ame += Math.round(a.valor * 100);
+    const al = aluguelMensalCentavos(m);
+    if (al != null) aluguel += al;
+    const dif = diferencaAluguel(m, a);
+    if (dif != null) diferenca += dif;
+  }
+  return { ame: formatarUSD(ame), aluguel: formatarUSD(aluguel), diferenca: formatarUSD(diferenca) };
+}
+
+function cardTotaisFinanceiros() {
+  const t = totaisFinanceiros();
+  const d = document.createElement("div");
+  d.className = "stat financeiro";
+  d.id = "statFinanceiro";
+  d.title = "Diferença somada somente nos registros com AME e aluguel.";
+
+  const lab = document.createElement("span");
+  lab.className = "eyebrow";
+  lab.textContent = "Totais mensais (US$)";
+  d.appendChild(lab);
+
+  for (const [rotulo, valor] of [
+    ["AME total", t.ame],
+    ["Aluguel total", t.aluguel],
+    ["Diferença total", t.diferenca]
+  ]) {
+    const linha = document.createElement("div");
+    linha.className = "total-linha";
+    const nome = document.createElement("span");
+    nome.textContent = rotulo;
+    const numero = document.createElement("strong");
+    numero.textContent = valor;
+    linha.append(nome, numero);
+    d.appendChild(linha);
+  }
+
+  const foot = document.createElement("div");
+  foot.className = "mono muted";
+  foot.textContent = "soma dos registros";
+  d.appendChild(foot);
+  return d;
+}
+
 function renderStats() {
   const buckets = { verde: [], amarelo: [], vermelho: [] };
   for (const m of militares) buckets[status(m.fim)].push(m);
@@ -2934,6 +3008,7 @@ function renderStats() {
     d.append(lab, val, foot);
     el.stats.appendChild(d);
   });
+  el.stats.appendChild(cardTotaisFinanceiros());
 }
 
 function buildGrid() {
@@ -3587,8 +3662,15 @@ function rosterRow(m, termo) {
   tdProg.append(highlight(rotuloPrograma(m), termo));
 
   const tdCur = document.createElement("td");
-  tdCur.className = "cell-num";
-  tdCur.textContent = brDate(m.inicio) + " → " + brDate(m.fim);
+  tdCur.className = "cell-num cell-periodo";
+  tdCur.title = brDate(m.inicio) + " → " + brDate(m.fim);
+  const dtInicio = document.createElement("span");
+  dtInicio.className = "periodo-data";
+  dtInicio.textContent = brDate(m.inicio);
+  const dtFim = document.createElement("span");
+  dtFim.className = "periodo-data";
+  dtFim.textContent = brDate(m.fim);
+  tdCur.append(dtInicio, dtFim);
 
   const ame = ameMensal(m);
   const tdAme = document.createElement("td");
@@ -6251,10 +6333,10 @@ function montarPrintRelacao(lista) {
   doc.appendChild(p);
 
   const table = document.createElement("table");
-  table.className = "print-table";
+  table.className = "print-table relacao-impressa";
   const thead = document.createElement("thead");
   const htr = document.createElement("tr");
-  for (const c of ["#", "Posto/Graduação", "Militar", "Localização", "Programa", "Período", "AME mensal", "Status"]) {
+  for (const c of ["#", "Posto/Graduação", "Militar", "Localização", "Programa", "Período", "AME mensal", "Aluguel (US$)", "Diferença (US$)", "Status"]) {
     const th = document.createElement("th");
     th.textContent = c;
     if (c === "#") th.className = "col-num";
@@ -6266,6 +6348,7 @@ function montarPrintRelacao(lista) {
   lista.forEach((m, i) => {
     const s = status(m.fim);
     const local = [m.cidade, m.estado, m.pais].filter(Boolean).join(" · ");
+    const ame = ameMensal(m);
     const valores = [
       String(i + 1),
       m.posto || "—",
@@ -6273,7 +6356,9 @@ function montarPrintRelacao(lista) {
       local || "—",
       rotuloPrograma(m),
       brDate(m.inicio) + " → " + brDate(m.fim),
-      ameMensal(m).texto,
+      ame.texto,
+      formatarUSD(aluguelMensalCentavos(m)),
+      formatarUSD(diferencaAluguel(m, ame)),
       STATUS_LABEL[s]
     ];
     const tr = document.createElement("tr");

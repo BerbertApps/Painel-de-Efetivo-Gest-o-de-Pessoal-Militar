@@ -210,6 +210,51 @@ try {
   await waitFor(() => militares.every((m) =>
     contas.filter((c) => c.papel === 'usuario' && c.militarId === m.id).length === 1),
   null, 'Admin cria um acesso individual para cada militar');
+
+  const painelFinanceiro = await page.evaluate(() => {
+    const card = document.getElementById('statFinanceiro');
+    const anterior = card && card.previousElementSibling;
+    let ame = 0;
+    let aluguel = 0;
+    let diferenca = 0;
+    for (const m of militares) {
+      const a = ameMensal(m);
+      if (a.valor != null) ame += Math.round(a.valor * 100);
+      const al = aluguelMensalCentavos(m);
+      if (al != null) aluguel += al;
+      const dif = diferencaAluguel(m, a);
+      if (dif != null) diferenca += dif;
+    }
+    const linhas = card ? [...card.querySelectorAll('.total-linha')].map((r) => ({
+      rotulo: r.querySelector('span').textContent.trim(),
+      valor: r.querySelector('strong').textContent.trim(),
+    })) : [];
+    const ca = card && card.getBoundingClientRect();
+    const pa = anterior && anterior.getBoundingClientRect();
+    return {
+      cartoes: document.querySelectorAll('#stats .stat').length,
+      anterior: anterior && anterior.querySelector('.eyebrow').textContent.trim(),
+      rotulo: card && card.querySelector('.eyebrow').textContent.trim(),
+      mesmaLinha: !!(ca && pa && Math.abs(ca.top - pa.top) < 2),
+      linhas,
+      esperado: {
+        ame: formatarUSD(ame),
+        aluguel: formatarUSD(aluguel),
+        diferenca: formatarUSD(diferenca),
+      },
+    };
+  });
+  ok('o dashboard tem um container financeiro ao lado de Programa concluído',
+    painelFinanceiro.cartoes === 5
+      && painelFinanceiro.anterior === 'Programa concluído'
+      && painelFinanceiro.mesmaLinha
+      && painelFinanceiro.rotulo.includes('US$')
+      && painelFinanceiro.linhas.length === 3
+      && painelFinanceiro.linhas[0].valor === painelFinanceiro.esperado.ame
+      && painelFinanceiro.linhas[1].valor === painelFinanceiro.esperado.aluguel
+      && painelFinanceiro.linhas[2].valor === painelFinanceiro.esperado.diferenca,
+    JSON.stringify(painelFinanceiro));
+
   ok('todo militar cadastrado recebe exatamente uma conta do tipo Usuário',
     await page.evaluate(() => militares.every((m) => {
       const vinculados = contas.filter((c) => c.militarId === m.id);
@@ -917,6 +962,8 @@ try {
       fichaNip,
       printCols,
       printLinha,
+      aluguelEsperado: formatarUSD(aluguelMensalCentavos(alvo)),
+      diferencaEsperada: formatarUSD(diferencaAluguel(alvo, ameMensal(alvo))),
       linhasFiltradas: document.querySelectorAll('#rosterBody tr').length,
       nomeFiltrado: document.querySelector('#rosterBody .nm-btn')
         ? document.querySelector('#rosterBody .nm-btn').textContent.trim() : '',
@@ -933,6 +980,14 @@ try {
   ok('a relação impressa também não exibe o NIP',
     !consultaNip.printCols.includes('NIP')
       && !consultaNip.printLinha.includes(consultaNip.nip),
+    JSON.stringify(consultaNip));
+  ok('a impressão inclui Aluguel e Diferença em USD após o AME',
+    consultaNip.printCols.indexOf('Aluguel (US$)')
+      === consultaNip.printCols.indexOf('AME mensal') + 1
+      && consultaNip.printCols.indexOf('Diferença (US$)')
+        === consultaNip.printCols.indexOf('Aluguel (US$)') + 1
+      && consultaNip.printLinha[7] === consultaNip.aluguelEsperado
+      && consultaNip.printLinha[8] === consultaNip.diferencaEsperada,
     JSON.stringify(consultaNip));
 
   const ameExemplo = await page.evaluate(() => ameMensal({
@@ -1021,6 +1076,33 @@ try {
       && celulasAluguel.aluguel === celulasAluguel.aluguelEsperado
       && celulasAluguel.diferenca === celulasAluguel.diferencaEsperada,
     JSON.stringify(celulasAluguel));
+
+  const datasEmpilhadas = await page.evaluate(() => {
+    const linha = document.querySelector('#rosterBody tr');
+    if (!linha) return null;
+    const celula = linha.querySelector('.cell-periodo');
+    const datas = celula ? [...celula.querySelectorAll('.periodo-data')] : [];
+    if (datas.length !== 2) return { quantidade: datas.length };
+    const nome = linha.querySelector('.nm-btn').textContent.trim();
+    const m = militares.find((x) => x.nome === nome);
+    const [a, b] = datas.map((d) => d.getBoundingClientRect());
+    return {
+      inicio: datas[0].textContent.trim(),
+      fim: datas[1].textContent.trim(),
+      inicioEsperado: m && brDate(m.inicio),
+      fimEsperado: m && brDate(m.fim),
+      display: getComputedStyle(datas[0]).display,
+      empilhadas: b.top >= a.bottom - 1,
+      titulo: celula.title,
+    };
+  });
+  ok('as datas do período ficam uma sobre a outra na relação',
+    datasEmpilhadas && datasEmpilhadas.display === 'block'
+      && datasEmpilhadas.empilhadas
+      && datasEmpilhadas.inicio === datasEmpilhadas.inicioEsperado
+      && datasEmpilhadas.fim === datasEmpilhadas.fimEsperado
+      && datasEmpilhadas.titulo.includes(' → '),
+    JSON.stringify(datasEmpilhadas));
 
   await page.evaluate(() => {
     abrirForm(null);

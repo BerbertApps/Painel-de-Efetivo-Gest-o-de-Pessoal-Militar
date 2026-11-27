@@ -54,7 +54,7 @@ O botão **Carregar exemplo** gera 214 registros de teste:
 
 Quando a cidade ou o estado informado não está na tabela, o AME usa o FCG do país. Se o país não tiver FCG, usa a localidade única tabelada para ele — por exemplo, Rússia usa Moscou (128) e Timor-Leste usa Díli (69), independentemente do estado selecionado.
 
-A relação também mostra **Aluguel (US$)** e **Diferença (US$)**. O aluguel exibido é o valor mensal efetivo: em contrato anual, usa o valor mensal cadastrado. A diferença é `AME mensal − Aluguel`; quando não há AME ou aluguel, aparece `—`.
+A relação também mostra **Aluguel (US$)** e **Diferença (US$)**, na tela e na impressão. O aluguel exibido é o valor mensal efetivo: em contrato anual, usa o valor mensal cadastrado. A diferença é `AME mensal − Aluguel`; quando não há AME ou aluguel, aparece `—`.
 
 O NIP não é exibido na relação nem na relação impressa. Ele continua consultável na ficha do militar (clique no nome) e pela busca da relação.
 
@@ -63,6 +63,8 @@ Os registros são montados em tempo de execução a partir da própria tabela de
 ## Aluguel
 
 O valor do aluguel é informado em dólares americanos: o campo **Valor** identifica `(USD)` e a moeda fica fixa em `USD`, sem controle para trocá-la. Registros salvos antes dessa regra e linhas importadas com outra sigla são normalizados para `USD` ao carregar ou importar; o número informado não é convertido.
+
+O dashboard traz um card ao lado de **Programa concluído** com os totais mensais em dólar: **AME total**, **Aluguel total** e **Diferença total**. A diferença é somada somente nos registros que têm AME e aluguel, como na relação.
 
 ## Estrutura
 
