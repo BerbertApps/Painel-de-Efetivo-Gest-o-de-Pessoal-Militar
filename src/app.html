@@ -563,6 +563,7 @@ tbody td{padding:12px 12px 12px 0;border-bottom:1px solid var(--line-faint);vert
 .level-scroll::-webkit-scrollbar-thumb:hover,.gantt-scroll::-webkit-scrollbar-thumb:hover,.table-wrap::-webkit-scrollbar-thumb:hover{background:var(--secondary)}
 tbody tr:last-child td{border-bottom:0}
 td.cell-num{font-family:var(--font-label);font-size:.75rem;letter-spacing:.04em;color:var(--secondary);white-space:nowrap}
+td.cell-num.diferenca-negativa{color:var(--st-done)}
 /* O valor do AME abre o mesmo tipo de informativo da barra de Progresso. */
 .ame-valor{
   background:none;border:0;padding:0;margin:0;font:inherit;letter-spacing:inherit;
@@ -572,6 +573,11 @@ td.cell-num{font-family:var(--font-label);font-size:.75rem;letter-spacing:.04em;
 .ame-valor:hover,.ame-valor[aria-expanded="true"]{color:var(--tertiary);text-decoration-color:var(--tertiary)}
 .ame-valor:focus-visible{outline:2px solid var(--tertiary);outline-offset:2px;border-radius:2px}
 td.cell-actions{text-align:right;white-space:nowrap}
+/* Editar e Excluir ficam um abaixo do outro nas duas tabelas de gestão. */
+td.cell-actions .btn,
+.account-actions .btn{display:block;margin-left:auto}
+td.cell-actions .btn + .btn,
+.account-actions .btn + .btn{margin-top:6px}
 .who{display:flex;align-items:center;gap:12px;min-width:0}
 .who .nm{min-width:0}
 .who .nm b{font-weight:500;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -622,7 +628,7 @@ td.cell-actions{text-align:right;white-space:nowrap}
 .account-role[data-role="gestor"]{color:#7fc7e8}
 .account-status{font-family:var(--font-label);font-size:.72rem;letter-spacing:.04em}
 .account-status.inativa{color:var(--st-done)}
-.account-actions{display:flex;justify-content:flex-end;gap:var(--space-sm);white-space:nowrap}
+.account-actions{text-align:right;white-space:nowrap}
 #accountsEmpty{padding:18px 0 4px}
 
 .credenciais-lista{display:grid;gap:12px;margin-top:16px}
@@ -1252,11 +1258,12 @@ try{
             <th style="width:34px"><input type="checkbox" id="selAll" aria-label="Selecionar todos"></th>
             <th style="width:1%" aria-label="Foto"></th>
             <th>Militar</th>
-            <th>NIP</th>
             <th>Endereço</th>
             <th>Programa</th>
             <th>Início do Programa<br>e Fim do Programa</th>
             <th>AME mensal<br>(US$)</th>
+            <th>Aluguel<br>(US$)</th>
+            <th>Diferença<br>(US$)</th>
             <th>Status</th>
             <th style="width:1%" aria-label="Ações"></th>
           </tr>
@@ -1264,6 +1271,7 @@ try{
         <tbody id="rosterBody"></tbody>
       </table>
     </div>
+    <p class="hint" id="rosterNipHint">O NIP não é exibido nesta relação. Clique no nome para consultar na ficha ou use a busca por NIP.</p>
     <p class="hint" id="rosterEmpty" hidden>Nenhum militar para exibir.</p>
   </section>
 
@@ -1493,12 +1501,13 @@ try{
           <input class="field" id="fPrevisaoSaidaAluguel" name="previsaoSaidaAluguel" type="date">
         </div>
         <div id="wrapValorAluguel" hidden>
-          <label class="lab" for="fValorAluguel">Valor</label>
+          <label class="lab" for="fValorAluguel">Valor (USD)</label>
           <input class="field" id="fValorAluguel" name="valorAluguel" type="text" inputmode="numeric" autocomplete="off" placeholder="Ex.: 1.500,00">
         </div>
         <div id="wrapMoedaAluguel" hidden>
           <label class="lab" for="fMoedaAluguel">Moeda</label>
-          <input class="field" id="fMoedaAluguel" name="moedaAluguel" maxlength="8" autocomplete="off" spellcheck="false" placeholder="Ex.: BRL, USD, EUR">
+          <input class="field" id="fMoedaAluguel" name="moedaAluguel" value="USD" disabled readonly
+            title="Moeda fixa em USD" spellcheck="false">
         </div>
         <div class="full">
           <label class="lab" for="fObs">Observações</label>
@@ -1543,7 +1552,7 @@ try{
       <b>tipoConclave</b> só vale quando o programa é Conclave. As colunas <b>lat</b> e <b>lng</b> ainda são aceitas, mas ignoradas:
       o pin é calculado pelo país e estado.
     </p>
-    <textarea class="field" id="csvText" spellcheck="false" placeholder="posto;nome;idade;nip;telefone;email;pais;estado;cidade;alugouCasa;enderecoAluguel;dataEntradaAluguel;previsaoSaidaAluguel;valorAluguel;moedaAluguel;portaria;nup;numero;programa;tipoConclave;dependentes;qtdDep;inicio;fim;observacoes&#10;1º Sargento;João Silva;34;12.3456.78;+55 51 99999-0000;joao.silva@exemplo.gov.br;Brasil;MG;Belo Horizonte;sim;Rua Exemplo, 100;01/08/2025;31/07/2026;18.000,00;BRL;Portaria nº 1.234/2026;;12/2026;Conclave;PCNGE;sim;2;01/02/2026;30/11/2026"></textarea>
+    <textarea class="field" id="csvText" spellcheck="false" placeholder="posto;nome;idade;nip;telefone;email;pais;estado;cidade;alugouCasa;enderecoAluguel;dataEntradaAluguel;previsaoSaidaAluguel;valorAluguel;moedaAluguel;portaria;nup;numero;programa;tipoConclave;dependentes;qtdDep;inicio;fim;observacoes&#10;1º Sargento;João Silva;34;12.3456.78;+55 51 99999-0000;joao.silva@exemplo.gov.br;Brasil;MG;Belo Horizonte;sim;Rua Exemplo, 100;01/08/2025;31/07/2026;18.000,00;USD;Portaria nº 1.234/2026;;12/2026;Conclave;PCNGE;sim;2;01/02/2026;30/11/2026"></textarea>
     <p class="hint" style="margin-top:12px">Ou <button type="button" class="btn btn-quiet" id="csvPick" style="padding:4px 8px">escolher um arquivo .csv</button> <input type="file" id="csvFile" accept=".csv,text/csv,text/plain" hidden></p>
     <div class="preview" id="csvPreview" hidden style="margin-top:16px"></div>
   </div>
@@ -2479,7 +2488,7 @@ function load() {
     if (!raw) return [];
     const data = JSON.parse(raw);
     return Array.isArray(data)
-      ? data.filter(isValidMilitar).map(migrarTipoConclave).map(migrarFamilia).map(migrarValores)
+      ? data.filter(isValidMilitar).map(migrarTipoConclave).map(migrarFamilia).map(migrarAluguel)
       : [];
   } catch (e) {
     console.warn("Não foi possível ler o armazenamento local:", e);
@@ -2507,12 +2516,17 @@ function migrarTipoConclave(m) {
 }
 
 /* Valores de aluguel guardados antes da máscara vinham como "18000.00" ou
-   "1500". Passam a ficar no formato #.###,## para casar com o campo e a ficha. */
-function migrarValores(m) {
+   "1500". Passam a ficar no formato #.###,## para casar com o campo e a ficha.
+   A moeda sempre vira USD: gravacoes e importacoes com outra sigla sao
+   normalizadas, sem converter o numero informado. */
+function migrarAluguel(m) {
   const valor = formatarValor(m.valorAluguel);
   const mensal = formatarValor(m.valorMensalAluguel);
-  if (valor === (m.valorAluguel || "") && mensal === (m.valorMensalAluguel || "")) return m;
-  return Object.assign({}, m, { valorAluguel: valor, valorMensalAluguel: mensal });
+  const moeda = m.alugouCasa ? "USD" : "";
+  if (valor === (m.valorAluguel || "") && mensal === (m.valorMensalAluguel || "")
+    && moeda === (m.moedaAluguel || "")) return m;
+  return Object.assign({}, m,
+    { valorAluguel: valor, valorMensalAluguel: mensal, moedaAluguel: moeda });
 }
 
 function save() {
@@ -3268,11 +3282,11 @@ function fichaLinhas(m) {
       ...(m.contratoAluguel
         ? [["Contrato mensal ou anual", m.contratoAluguel, false]]
         : []),
-      ["Valor", m.valorAluguel ? formatarValor(m.valorAluguel) : "—", false],
+      ["Valor (USD)", m.valorAluguel ? formatarValor(m.valorAluguel) : "—", false],
       ...(m.contratoAluguel === "Anual" && m.valorMensalAluguel
-        ? [["Valor mensal", formatarValor(m.valorMensalAluguel), false]]
+        ? [["Valor mensal (USD)", formatarValor(m.valorMensalAluguel), false]]
         : []),
-      ["Moeda", m.moedaAluguel || "—", false]
+      ["Moeda", m.alugouCasa ? "USD" : "—", false]
     ] : []),
     ["Observações", m.observacoes || "—", true],
     ["Duração prevista", dur, false],
@@ -3565,10 +3579,6 @@ function rosterRow(m, termo) {
   who.appendChild(nm);
   tdWho.appendChild(who);
 
-  const tdId = document.createElement("td");
-  tdId.className = "cell-num";
-  tdId.append(highlight(m.identidade, termo));
-
   const tdLoc = document.createElement("td");
   const local = [m.cidade, m.estado, m.pais].filter(Boolean).join(" · ");
   tdLoc.append(highlight(local, termo));
@@ -3592,6 +3602,26 @@ function rosterRow(m, termo) {
   if (ame.detalhes) btnAme.title = ame.detalhes;
   btnAme.addEventListener("click", () => alternarAme(m, btnAme));
   tdAme.appendChild(btnAme);
+
+  const aluguelCentavos = aluguelMensalCentavos(m);
+  const tdAluguel = document.createElement("td");
+  tdAluguel.className = "cell-num";
+  tdAluguel.textContent = formatarUSD(aluguelCentavos);
+  tdAluguel.title = aluguelCentavos == null
+    ? "Sem aluguel cadastrado."
+    : m.contratoAluguel === "Anual" && valorCentavos(m.valorMensalAluguel) != null
+      ? "Valor mensal do contrato anual. Valor total: "
+        + formatarUSD(valorCentavos(m.valorAluguel))
+      : "Valor mensal do aluguel cadastrado.";
+
+  const tdDif = document.createElement("td");
+  tdDif.className = "cell-num";
+  const diferenca = diferencaAluguel(m, ame);
+  tdDif.textContent = formatarUSD(diferenca);
+  if (diferenca != null && diferenca < 0) tdDif.classList.add("diferenca-negativa");
+  tdDif.title = diferenca == null
+    ? "É necessário ter AME e aluguel mensal para calcular a diferença."
+    : `${ame.texto} − ${formatarUSD(aluguelCentavos)}`;
 
   const tdSt = document.createElement("td");
   const tone = STATUS_TONE[s];
@@ -3635,7 +3665,7 @@ function rosterRow(m, termo) {
   tdAct.append(ed);
   if (pode("excluir-militar")) tdAct.append(del);
 
-  tr.append(tdSel, tdAv, tdWho, tdId, tdLoc, tdProg, tdCur, tdAme, tdSt, tdAct);
+  tr.append(tdSel, tdAv, tdWho, tdLoc, tdProg, tdCur, tdAme, tdAluguel, tdDif, tdSt, tdAct);
   return tr;
 }
 
@@ -4596,13 +4626,13 @@ function syncDependentes() {
 }
 
 /* Os dados do aluguel só ficam habilitados e obrigatórios quando a checkbox
-   "Alugou casa" está marcada. */
+   "Alugou casa" está marcada. A moeda é sempre USD: aparece desabilitada e
+   nunca entra na lista de campos editáveis. */
 const CAMPOS_ALUGUEL = [
   ["wrapEnderecoAluguel", "fEnderecoAluguel"],
   ["wrapEntradaAluguel", "fEntradaAluguel"],
   ["wrapPrevisaoSaidaAluguel", "fPrevisaoSaidaAluguel"],
-  ["wrapValorAluguel", "fValorAluguel"],
-  ["wrapMoedaAluguel", "fMoedaAluguel"]
+  ["wrapValorAluguel", "fValorAluguel"]
 ];
 
 function syncAluguel() {
@@ -4613,6 +4643,11 @@ function syncAluguel() {
     field.disabled = !alugou;
     field.required = alugou;
   }
+  $("wrapMoedaAluguel").hidden = !alugou;
+  const moeda = $("fMoedaAluguel");
+  moeda.value = "USD";
+  moeda.disabled = true;
+  moeda.required = false;
 }
 
 /* The dependents' details live in a draft array (grau, nome, idade, data de
@@ -4872,6 +4907,29 @@ function formatarValor(valor) {
   return c == null ? "" : formatarCentavos(c);
 }
 
+/* Aluguel efetivo por mês, em centavos. Em contrato anual o valor mensal
+   cadastrado é o que entra na comparação com o AME mensal. */
+function aluguelMensalCentavos(m) {
+  if (!m || !m.alugouCasa) return null;
+  const mensal = m.contratoAluguel === "Anual"
+    ? valorCentavos(m.valorMensalAluguel) : null;
+  return mensal != null ? mensal : valorCentavos(m.valorAluguel);
+}
+
+/* US$ com sinal à frente para valores negativos, sem perder os centavos. */
+function formatarUSD(centavos) {
+  if (centavos == null) return "—";
+  return (centavos < 0 ? "-US$ " : "US$ ")
+    + formatarCentavos(Math.abs(centavos));
+}
+
+/* AME mensal menos o aluguel mensal. Sem um dos dois, não há diferença. */
+function diferencaAluguel(m, ame) {
+  const aluguel = aluguelMensalCentavos(m);
+  if (aluguel == null || !ame || ame.valor == null) return null;
+  return Math.round(ame.valor * 100) - aluguel;
+}
+
 /* Aplica a máscara por centavos: cada dígito entra pela direita e o cursor
    fica sempre no fim, como numa calculadora. */
 function aplicarMascaraValor(input) {
@@ -5011,7 +5069,7 @@ function abrirForm(id) {
   $("fEntradaAluguel").value = m ? isoDate(m.dataEntradaAluguel) : "";
   $("fPrevisaoSaidaAluguel").value = m ? isoDate(m.previsaoSaidaAluguel) : "";
   $("fValorAluguel").value = m ? formatarValor(m.valorAluguel) : "";
-  $("fMoedaAluguel").value = m ? (m.moedaAluguel || "").toUpperCase() : "";
+  $("fMoedaAluguel").value = "USD";
   syncAluguel();
   $("fObs").value = m ? m.observacoes || "" : "";
   // Programme first, then the visibility, then the type: syncPrograma reads the
@@ -5112,9 +5170,6 @@ $("fPais").addEventListener("change", () => {
 });
 $("fDependentes").addEventListener("change", syncDependentes);
 $("fAlugouCasa").addEventListener("change", syncAluguel);
-$("fMoedaAluguel").addEventListener("input", (ev) => {
-  ev.currentTarget.value = ev.currentTarget.value.toUpperCase();
-});
 $("fValorAluguel").addEventListener("input", (ev) => aplicarMascaraValor(ev.currentTarget));
 $("fQtdDep").addEventListener("input", syncFamilia);
 $("fQtdDep").addEventListener("change", syncFamilia);
@@ -5272,7 +5327,7 @@ el.formEl.addEventListener("submit", async (ev) => {
     contratoAluguel: alugouCasa && original ? original.contratoAluguel || "" : "",
     valorAluguel: alugouCasa ? formatarValor($("fValorAluguel").value) : "",
     valorMensalAluguel: alugouCasa && original ? original.valorMensalAluguel || "" : "",
-    moedaAluguel: alugouCasa ? $("fMoedaAluguel").value.trim().toUpperCase() : "",
+    moedaAluguel: alugouCasa ? "USD" : "",
     dependentes: temDep,
     qtdDep,
     familia
@@ -5579,7 +5634,7 @@ function registrosDeCSV(texto) {
       contratoAluguel: alugouCasa ? contratoAluguel : "",
       valorAluguel: alugouCasa ? formatarValor(get("valorAluguel")) : "",
       valorMensalAluguel: alugouCasa && contratoAluguel === "Anual" ? formatarValor(get("valorMensalAluguel")) : "",
-      moedaAluguel: alugouCasa ? get("moedaAluguel").toUpperCase() : "",
+      moedaAluguel: alugouCasa ? "USD" : "",
       portaria: get("portaria"),
       nup: get("nup"),
       saidaPais: isoDate(get("saidaPais")),
@@ -5675,7 +5730,7 @@ $("btnImport").addEventListener("click", () => {
   parsedImport = null;
   if (!el.csvText.value.trim()) el.csvText.value =
     "posto;nome;idade;nip;telefone;email;pais;estado;cidade;alugouCasa;enderecoAluguel;dataEntradaAluguel;previsaoSaidaAluguel;valorAluguel;moedaAluguel;portaria;nup;saidaPais;regressoPais;numero;programa;tipoConclave;dependentes;qtdDep;inicio;fim\n" +
-    "1º Sargento;João da Silva;34;12.3456.78;+55 51 99999-0000;joao.silva@exemplo.gov.br;Brasil;MG;Belo Horizonte;sim;Rua Exemplo, 100;01/08/2025;31/07/2026;18.000,00;BRL;Portaria nº 1.234/2026;NUP 2026.00001;01/01/2026;31/12/2026;12/2026;Conclave;PCNGE;sim;2;01/02/2026;30/11/2026\n";
+    "1º Sargento;João da Silva;34;12.3456.78;+55 51 99999-0000;joao.silva@exemplo.gov.br;Brasil;MG;Belo Horizonte;sim;Rua Exemplo, 100;01/08/2025;31/07/2026;18.000,00;USD;Portaria nº 1.234/2026;NUP 2026.00001;01/01/2026;31/12/2026;12/2026;Conclave;PCNGE;sim;2;01/02/2026;30/11/2026\n";
   el.dlgImport.showModal();
   setTimeout(analisarCSV, 0);
 });
@@ -5721,7 +5776,8 @@ $("btnExport").addEventListener("click", () => {
       c === "dependentes" ? (m.dependentes ? "sim" : "não")
         : c === "alugouCasa" ? (m.alugouCasa ? "sim" : "não")
           : c === "nip" ? mascaraNIP(m.identidade)
-            : m[c]
+            : c === "moedaAluguel" ? (m.alugouCasa ? "USD" : "")
+              : m[c]
     )).join(";"));
   }
   // U+FEFF so Excel opens the file as UTF-8 instead of mojibake.
@@ -5808,7 +5864,8 @@ function registroExemplo(a) {
     dataEntradaAluguel: a.dataEntradaAluguel || "",
     previsaoSaidaAluguel: a.previsaoSaidaAluguel || "",
     contratoAluguel: a.contratoAluguel || "", valorAluguel: a.valorAluguel || "",
-    valorMensalAluguel: a.valorMensalAluguel || "", moedaAluguel: a.moedaAluguel || "",
+    valorMensalAluguel: a.valorMensalAluguel || "",
+    moedaAluguel: a.alugouCasa ? "USD" : "",
     portaria: a.portaria || "", nup: a.nup || "",
     saidaPais: a.saidaPais || "", regressoPais: a.regressoPais || "",
     observacoes: a.observacoes || "", numero: a.numero || "",
@@ -5833,7 +5890,7 @@ function registrosDeExemplo() {
      são os nomes usados pelos testes de acesso (João Vitor, Helena etc.). */
   const curso = ["Curso", ""];
   const originais = [
-    { posto: "Capitão",      nome: "João Vitor Alencar",  idade: 34, identidade: "12.3456.78",  telefone: "+55 51 99999-0000", email: "joao.alencar@exemplo.gov.br", pais: "Brasil",     estado: "Minas Gerais",     cidade: "Belo Horizonte",   alugouCasa: true, enderecoAluguel: "Rua das Palmeiras, 100 — apto. 42", dataEntradaAluguel: "2025-08-01", previsaoSaidaAluguel: "2026-07-31", valorAluguel: "18.000,00", moedaAluguel: "BRL", portaria: "Portaria nº 1.402/2025 — DGMG", numero: "01/2026", dependentes: true,  qtdDep: 2, inicio: desloca(-90),  fim: desloca(120),  status: "verde" },
+    { posto: "Capitão",      nome: "João Vitor Alencar",  idade: 34, identidade: "12.3456.78",  telefone: "+55 51 99999-0000", email: "joao.alencar@exemplo.gov.br", pais: "Brasil",     estado: "Minas Gerais",     cidade: "Belo Horizonte",   alugouCasa: true, enderecoAluguel: "Rua das Palmeiras, 100 — apto. 42", dataEntradaAluguel: "2025-08-01", previsaoSaidaAluguel: "2026-07-31", valorAluguel: "18.000,00", moedaAluguel: "USD", portaria: "Portaria nº 1.402/2025 — DGMG", numero: "01/2026", dependentes: true,  qtdDep: 2, inicio: desloca(-90),  fim: desloca(120),  status: "verde" },
     { posto: "1º Tenente",   nome: "Beatriz Nogueira",    idade: 29, identidade: "12.4011.22",  pais: "Brasil",     estado: "São Paulo",         cidade: "Campo Limpo",      portaria: "Portaria nº 1.402/2025 — DGMG", dependentes: false, qtdDep: 0, inicio: desloca(-60),  fim: desloca(9),    status: "amarelo" },
     { posto: "Sargento",     nome: "Paulo Renner",        idade: 41, identidade: "11.9027.33",  pais: "Brasil",     estado: "Rio Grande do Sul", cidade: "Porto Alegre",     portaria: "Portaria nº 1.118/2024 — DGMG", dependentes: true,  qtdDep: 3, inicio: desloca(-200), fim: desloca(-25),  status: "vermelho" },
     { posto: "Major",        nome: "Helena Vasconcelos",  idade: 38, identidade: "13.0774.44",  pais: "Portugal",   estado: "Lisboa",           cidade: "Lisboa",           portaria: "Portaria Conjunta 12/2025", nup: "NUP 2025.0004", numero: "02/2026", dependentes: true,  qtdDep: 1, inicio: desloca(-45),  fim: desloca(75),   status: "verde" },
@@ -5847,7 +5904,6 @@ function registrosDeExemplo() {
 
   /* Uma linha por localidade da tabela — cidades exatas entram no cálculo;
      quando a cidade não confere, o teste cai no FCG do país. */
-  const moedas = ["USD", "EUR", "GBP", "BRL"];
   AME_FATORES_TEXTO.trim().split(/\r?\n/).forEach((linha, i) => {
     const [pais, rotulo, marcaFcg] = linha.split(";").map((v) => v.trim());
     const cidade = rotulo.replace(/\s*-\s*FCG\s*$/i, "").trim();
@@ -5876,7 +5932,7 @@ function registrosDeExemplo() {
       valorAluguel: alugouCasa ? valor.toLocaleString("pt-BR") + ",00" : "",
       valorMensalAluguel: alugouCasa && contrato === "Anual"
         ? Math.round(valor / 12).toLocaleString("pt-BR") + ",00" : "",
-      moedaAluguel: alugouCasa ? moedas[i % moedas.length] : "",
+      moedaAluguel: alugouCasa ? "USD" : "",
       portaria: "Portaria de teste nº " + n + "/2026",
       nup: "NUP-TESTE-" + String(i + 1).padStart(4, "0"),
       saidaPais: desloca(-10 - (i % 20)),
@@ -6198,7 +6254,7 @@ function montarPrintRelacao(lista) {
   table.className = "print-table";
   const thead = document.createElement("thead");
   const htr = document.createElement("tr");
-  for (const c of ["#", "Posto/Graduação", "Militar", "NIP", "Localização", "Programa", "Período", "AME mensal", "Status"]) {
+  for (const c of ["#", "Posto/Graduação", "Militar", "Localização", "Programa", "Período", "AME mensal", "Status"]) {
     const th = document.createElement("th");
     th.textContent = c;
     if (c === "#") th.className = "col-num";
@@ -6214,7 +6270,6 @@ function montarPrintRelacao(lista) {
       String(i + 1),
       m.posto || "—",
       m.nome || "—",
-      m.identidade || "—",
       local || "—",
       rotuloPrograma(m),
       brDate(m.inicio) + " → " + brDate(m.fim),

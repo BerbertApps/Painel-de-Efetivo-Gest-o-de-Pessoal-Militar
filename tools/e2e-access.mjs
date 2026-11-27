@@ -181,6 +181,29 @@ try {
       + coberturaExemplo.eua + coberturaExemplo.casosEspeciais,
     JSON.stringify(coberturaExemplo));
 
+  const moedaExemplo = await page.evaluate(() => {
+    const registros = registrosDeExemplo();
+    const comAluguel = registros.filter((m) => m.alugouCasa);
+    const csvBRL = 'posto;nome;alugouCasa;valorAluguel;moedaAluguel\n'
+      + 'Capitão;Moeda E2E;sim;2.500,00;BRL\n';
+    const importado = registrosDeCSV(csvBRL).registros[0];
+    const migrado = migrarAluguel({ alugouCasa: true, valorAluguel: '2.500,00',
+      valorMensalAluguel: '', moedaAluguel: 'EUR' });
+    return {
+      comAluguel: comAluguel.length,
+      todasUSD: comAluguel.every((m) => m.moedaAluguel === 'USD'),
+      importada: importado && importado.moedaAluguel,
+      valorImportado: importado && importado.valorAluguel,
+      migrada: migrado.moedaAluguel,
+      valorMigrado: migrado.valorAluguel,
+    };
+  });
+  ok('exemplo, importação e registros antigos mantêm o aluguel em USD',
+    moedaExemplo.comAluguel > 0 && moedaExemplo.todasUSD
+      && moedaExemplo.importada === 'USD' && moedaExemplo.valorImportado === '2.500,00'
+      && moedaExemplo.migrada === 'USD' && moedaExemplo.valorMigrado === '2.500,00',
+    JSON.stringify(moedaExemplo));
+
   await page.click('#btnSample');
   await waitFor((total) => document.querySelectorAll('#rosterBody tr').length === total,
     coberturaExemplo.total, 'Admin carrega os dados de exemplo');
@@ -637,6 +660,21 @@ try {
         senhaOculta: document.getElementById('fAcessoSenha').type === 'password',
       },
       aviso: !document.getElementById('formPermissionNote').hidden,
+      moeda: (() => {
+        const campo = document.getElementById('fMoedaAluguel');
+        const antes = campo.value;
+        campo.value = 'EUR';
+        syncAluguel();
+        const depois = campo.value;
+        campo.value = antes;
+        return {
+          valor: antes,
+          bloqueada: campo.disabled && campo.readOnly,
+          visivel: !document.getElementById('wrapMoedaAluguel').hidden,
+          reaplicada: depois,
+          rotulo: document.querySelector('label[for="fValorAluguel"]').textContent,
+        };
+      })(),
     };
   });
   ok('o Usuário vê os campos autorizados e as próprias credenciais',
@@ -652,6 +690,12 @@ try {
       && formularioUsuario.credenciais.senhaOculta,
     JSON.stringify(formularioUsuario.credenciais));
   ok('o Usuário recebe aviso sobre o limite de edição', formularioUsuario.aviso);
+  ok('a moeda do aluguel fica visível, fixa em USD e sem edição',
+    formularioUsuario.moeda.visivel && formularioUsuario.moeda.valor === 'USD'
+      && formularioUsuario.moeda.bloqueada
+      && formularioUsuario.moeda.reaplicada === 'USD'
+      && /\(USD\)/.test(formularioUsuario.moeda.rotulo),
+    JSON.stringify(formularioUsuario.moeda));
 
   const hashSenhaOriginal = await page.evaluate(() =>
     contas.find((c) => c.id === contaAtual.id).senhaHash);
@@ -754,6 +798,7 @@ try {
       email: registro.email,
       endereco: registro.enderecoAluguel,
       valor: registro.valorAluguel,
+      moeda: registro.moedaAluguel,
     };
   });
   await page.evaluate(() => {
@@ -767,6 +812,7 @@ try {
     document.getElementById('fEmail').value = 'teste.e2e@exemplo.gov.br';
     document.getElementById('fEnderecoAluguel').value = 'Rua Teste E2E, 100';
     document.getElementById('fValorAluguel').value = '2.500,00';
+    document.getElementById('fMoedaAluguel').value = 'EUR';
   });
   await page.click('#fSave');
   await page.waitForFunction(() => !document.getElementById('dlgForm').open);
@@ -785,6 +831,7 @@ try {
       email: registro.email,
       endereco: registro.enderecoAluguel,
       valor: registro.valorAluguel,
+      moeda: registro.moedaAluguel,
       historico: registro.observacoes,
     };
   }, antesDaEdicao.id);
@@ -796,6 +843,9 @@ try {
     JSON.stringify(depoisDaEdicao));
   ok('o Usuário altera o aluguel da própria ficha',
     depoisDaEdicao.endereco === 'Rua Teste E2E, 100' && depoisDaEdicao.valor === '2.500,00');
+  ok('a tentativa de trocar a moeda no DOM não altera o registro',
+    antesDaEdicao.moeda === 'USD' && depoisDaEdicao.moeda === 'USD',
+    JSON.stringify({ antes: antesDaEdicao.moeda, depois: depoisDaEdicao.moeda }));
   ok('o Usuário não consegue alterar campos bloqueados da própria ficha',
     depoisDaEdicao.nome === antesDaEdicao.nome
       && depoisDaEdicao.cidade === antesDaEdicao.cidade
@@ -829,9 +879,61 @@ try {
   const colunasRoster = await page.evaluate(() =>
     [...document.querySelectorAll('#rosterTable thead th')].map((th) => th.textContent));
   const idxAme = colunasRoster.findIndex((t) => t.includes('AME mensal'));
+  const idxAluguel = colunasRoster.findIndex((t) => t.includes('Aluguel'));
+  const idxDif = colunasRoster.findIndex((t) => t.includes('Diferença'));
   const idxStatus = colunasRoster.findIndex((t) => t.includes('Status'));
-  ok('a coluna AME mensal fica entre o período e o status',
-    idxAme >= 0 && idxAme === idxStatus - 1, colunasRoster.join(' | '));
+  ok('a coluna NIP não é exibida na relação',
+    !colunasRoster.some((t) => t.trim() === 'NIP'),
+    colunasRoster.join(' | '));
+  ok('as colunas AME, Aluguel e Diferença ficam antes do Status',
+    idxAme >= 0 && idxAluguel === idxAme + 1
+      && idxDif === idxAme + 2 && idxStatus === idxAme + 3,
+    colunasRoster.join(' | '));
+
+  const consultaNip = await page.evaluate(() => {
+    const alvo = militares.find((m) => m.identidade
+      && militares.filter((x) => x.identidade === m.identidade).length === 1);
+    if (!alvo) return { erro: 'nenhum NIP único no exemplo' };
+    abrirFicha(alvo.id);
+    const celulas = [...document.querySelectorAll('#fichaGrid .ficha-cell')];
+    const linhaNip = celulas.find((c) =>
+      c.querySelector('dt').textContent.trim() === 'NIP');
+    const fichaNip = linhaNip && linhaNip.querySelector('dd').textContent.trim();
+    document.getElementById('ficha').close();
+
+    montarPrintRelacao([alvo]);
+    const printCols = [...document.querySelectorAll('#printArea thead th')]
+      .map((th) => th.textContent.trim());
+    const printLinha = [...document.querySelectorAll('#printArea tbody td')]
+      .map((td) => td.textContent.trim());
+    document.getElementById('printArea').innerHTML = '';
+
+    const busca = document.getElementById('search');
+    busca.value = alvo.identidade;
+    busca.dispatchEvent(new Event('input', { bubbles: true }));
+    const resultado = {
+      nome: alvo.nome,
+      nip: alvo.identidade,
+      fichaNip,
+      printCols,
+      printLinha,
+      linhasFiltradas: document.querySelectorAll('#rosterBody tr').length,
+      nomeFiltrado: document.querySelector('#rosterBody .nm-btn')
+        ? document.querySelector('#rosterBody .nm-btn').textContent.trim() : '',
+    };
+    busca.value = '';
+    busca.dispatchEvent(new Event('input', { bubbles: true }));
+    return resultado;
+  });
+  ok('o NIP continua consultável na ficha e pela busca',
+    consultaNip.fichaNip === consultaNip.nip
+      && consultaNip.linhasFiltradas === 1
+      && consultaNip.nomeFiltrado === consultaNip.nome,
+    JSON.stringify(consultaNip));
+  ok('a relação impressa também não exibe o NIP',
+    !consultaNip.printCols.includes('NIP')
+      && !consultaNip.printLinha.includes(consultaNip.nip),
+    JSON.stringify(consultaNip));
 
   const ameExemplo = await page.evaluate(() => ameMensal({
     posto: 'Primeiro-Sargento', pais: 'Argentina', cidade: 'Mar del Plata',
@@ -858,6 +960,67 @@ try {
   ok('AME fica sem valor quando não há fator de conversão',
     ameSemFator.valor === null && ameSemFator.texto === '—',
     JSON.stringify(ameSemFator));
+
+  const aluguelCalculo = await page.evaluate(() => {
+    const ame = ameMensal({ posto: 'Primeiro-Tenente', pais: 'EUA',
+      cidade: 'Nova York', dependentes: false, qtdDep: 0 });
+    const mensal = { alugouCasa: true, contratoAluguel: 'Mensal',
+      valorAluguel: '1.200,50', valorMensalAluguel: '' };
+    const anual = { alugouCasa: true, contratoAluguel: 'Anual',
+      valorAluguel: '18.000,00', valorMensalAluguel: '1.500,00' };
+    const semAluguel = { alugouCasa: false, valorAluguel: '1.200,50' };
+    const semAme = { ...mensal };
+    return {
+      ame: ame.texto,
+      mensalCentavos: aluguelMensalCentavos(mensal),
+      anualCentavos: aluguelMensalCentavos(anual),
+      mensalTexto: formatarUSD(aluguelMensalCentavos(mensal)),
+      diffMensal: formatarUSD(diferencaAluguel(mensal, ame)),
+      diffAnual: formatarUSD(diferencaAluguel(anual, ame)),
+      semAluguel: formatarUSD(aluguelMensalCentavos(semAluguel)),
+      diffSemAluguel: formatarUSD(diferencaAluguel(semAluguel, ame)),
+      diffSemAme: formatarUSD(diferencaAluguel(semAme, { valor: null })),
+      negativo: formatarUSD(-150000),
+    };
+  });
+  ok('aluguel mensal e diferença usam o valor efetivo do contrato',
+    aluguelCalculo.ame === 'US$ 8.640,00'
+      && aluguelCalculo.mensalCentavos === 120050
+      && aluguelCalculo.anualCentavos === 150000
+      && aluguelCalculo.mensalTexto === 'US$ 1.200,50'
+      && aluguelCalculo.diffMensal === 'US$ 7.439,50'
+      && aluguelCalculo.diffAnual === 'US$ 7.140,00'
+      && aluguelCalculo.semAluguel === '—'
+      && aluguelCalculo.diffSemAluguel === '—'
+      && aluguelCalculo.diffSemAme === '—'
+      && aluguelCalculo.negativo === '-US$ 1.500,00',
+    JSON.stringify(aluguelCalculo));
+
+  const celulasAluguel = await page.evaluate(() => {
+    const linhas = [...document.querySelectorAll('#rosterBody tr')];
+    const linha = linhas.find((tr) => {
+      const tds = tr.querySelectorAll('td');
+      return tds[6].textContent.trim() !== '—' && tds[7].textContent.trim() !== '—';
+    });
+    if (!linha) return null;
+    const tds = linha.querySelectorAll('td');
+    const nome = linha.querySelector('.nm-btn').textContent.trim();
+    const m = militares.find((x) => x.nome === nome);
+    const ame = ameMensal(m);
+    return {
+      nome,
+      ame: tds[6].textContent.trim(),
+      aluguel: tds[7].textContent.trim(),
+      diferenca: tds[8].textContent.trim(),
+      aluguelEsperado: formatarUSD(aluguelMensalCentavos(m)),
+      diferencaEsperada: formatarUSD(diferencaAluguel(m, ame)),
+    };
+  });
+  ok('a relação exibe o aluguel e a diferença calculados na linha',
+    celulasAluguel && celulasAluguel.ame !== '—'
+      && celulasAluguel.aluguel === celulasAluguel.aluguelEsperado
+      && celulasAluguel.diferenca === celulasAluguel.diferencaEsperada,
+    JSON.stringify(celulasAluguel));
 
   await page.evaluate(() => {
     abrirForm(null);
@@ -925,6 +1088,29 @@ try {
   await page.keyboard.press('Escape');
   ok('Esc fecha o informativo de AME',
     await page.evaluate(() => document.getElementById('amePop').hidden));
+
+  const botoesEmpilhados = await page.evaluate(() => {
+    const medir = (seletor) => {
+      const botoes = [...document.querySelector(seletor).querySelectorAll('.btn')];
+      if (botoes.length < 2) return null;
+      const [a, b] = botoes.map((botao) => botao.getBoundingClientRect());
+      return {
+        botoes: botoes.length,
+        display: getComputedStyle(botoes[0]).display,
+        empilhados: b.top >= a.bottom - 1,
+      };
+    };
+    return {
+      relacao: medir('#rosterBody tr .cell-actions'),
+      acessos: medir('#accountsBody tr .account-actions'),
+    };
+  });
+  ok('Editar e Excluir ficam um abaixo do outro nas duas tabelas',
+    botoesEmpilhados.relacao && botoesEmpilhados.relacao.empilhados
+      && botoesEmpilhados.relacao.display === 'block'
+      && botoesEmpilhados.acessos && botoesEmpilhados.acessos.empilhados
+      && botoesEmpilhados.acessos.display === 'block',
+    JSON.stringify(botoesEmpilhados));
 
   ok('nenhum erro de JavaScript durante os testes', browserErrors.length === 0,
     browserErrors.join(' | '));
