@@ -505,6 +505,11 @@ main > *{min-width:0}
 .prog-pop dl{display:grid;grid-template-columns:auto auto;gap:6px 14px;margin:0}
 .prog-pop dt{font-family:var(--font-label);font-size:.7rem;letter-spacing:.04em;color:var(--secondary)}
 .prog-pop dd{margin:0;font-family:var(--font-label);font-size:.75rem;text-align:right}
+.prog-pop-nota{
+  margin:10px 0 0;padding-top:9px;border-top:1px solid var(--line-faint);
+  font-family:var(--font-label);font-size:.7rem;line-height:1.5;
+  color:var(--secondary);text-align:left;
+}
 
 /* ============================================================
    Roster table
@@ -558,6 +563,14 @@ tbody td{padding:12px 12px 12px 0;border-bottom:1px solid var(--line-faint);vert
 .level-scroll::-webkit-scrollbar-thumb:hover,.gantt-scroll::-webkit-scrollbar-thumb:hover,.table-wrap::-webkit-scrollbar-thumb:hover{background:var(--secondary)}
 tbody tr:last-child td{border-bottom:0}
 td.cell-num{font-family:var(--font-label);font-size:.75rem;letter-spacing:.04em;color:var(--secondary);white-space:nowrap}
+/* O valor do AME abre o mesmo tipo de informativo da barra de Progresso. */
+.ame-valor{
+  background:none;border:0;padding:0;margin:0;font:inherit;letter-spacing:inherit;
+  color:inherit;cursor:pointer;text-align:left;
+  text-decoration:underline dotted var(--line-strong);text-underline-offset:3px;
+}
+.ame-valor:hover,.ame-valor[aria-expanded="true"]{color:var(--tertiary);text-decoration-color:var(--tertiary)}
+.ame-valor:focus-visible{outline:2px solid var(--tertiary);outline-offset:2px;border-radius:2px}
 td.cell-actions{text-align:right;white-space:nowrap}
 .who{display:flex;align-items:center;gap:12px;min-width:0}
 .who .nm{min-width:0}
@@ -714,6 +727,20 @@ dialog .dlg-foot{padding:0 24px 24px;display:flex;gap:var(--space-sm);justify-co
   color:var(--secondary);font-family:var(--font-label);font-size:.72rem;line-height:1.7;
 }
 .permission-note[hidden]{display:none}
+/* Prévia do cálculo do AME dentro do cadastro. */
+.ame-preview{
+  margin:2px 0 20px;padding:14px 16px;
+  border:1px solid var(--line-strong);border-left:3px solid var(--tertiary);
+  border-radius:var(--rounded-sm);background:var(--neutral);
+}
+.ame-preview-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.ame-preview-head .lab{margin-bottom:0}
+.ame-preview-valor{font-family:var(--font-label);font-size:1.1rem;letter-spacing:.02em;color:var(--primary)}
+.ame-preview-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
+.ame-preview-item{padding:8px 10px;border:1px solid var(--line);border-radius:var(--rounded-sm);background:var(--surface)}
+.ame-preview-item span{display:block;font-family:var(--font-label);font-size:.65rem;letter-spacing:.05em;color:var(--secondary)}
+.ame-preview-item b{display:block;margin-top:3px;font-family:var(--font-label);font-size:.85rem}
+@media (max-width:520px){.ame-preview-grid{grid-template-columns:1fr}}
 @media (max-width:520px){.form-grid{grid-template-columns:1fr}}
 label.lab{display:block;font-family:var(--font-label);font-size:.75rem;letter-spacing:.04em;color:var(--secondary);margin-bottom:6px}
 label.lab .req{color:var(--tertiary)}
@@ -1229,6 +1256,7 @@ try{
             <th>Endereço</th>
             <th>Programa</th>
             <th>Início do Programa<br>e Fim do Programa</th>
+            <th>AME mensal<br>(US$)</th>
             <th>Status</th>
             <th style="width:1%" aria-label="Ações"></th>
           </tr>
@@ -1433,6 +1461,18 @@ try{
           <label class="lab" for="fFim">Fim do Programa <span class="req">*</span></label>
           <input class="field" id="fFim" name="fim" type="date" required>
         </div>
+        <div class="full ame-preview" id="amePreview" aria-live="polite">
+          <div class="ame-preview-head">
+            <span class="lab">Cálculo do AME mensal</span>
+            <strong class="ame-preview-valor" id="amePreviewValor">—</strong>
+          </div>
+          <p class="hint" id="amePreviewFormula">Preencha posto, país/cidade e dependentes para calcular.</p>
+          <div class="ame-preview-grid">
+            <div class="ame-preview-item"><span>Índice do posto</span><b id="amePreviewPosto">—</b></div>
+            <div class="ame-preview-item"><span>Localidade / FCG</span><b id="amePreviewLocal">—</b></div>
+            <div class="ame-preview-item"><span>Dependentes</span><b id="amePreviewDep">—</b></div>
+          </div>
+        </div>
         <div class="full">
           <span class="lab" id="labAlugouCasa">Aluguel de casa</span>
           <div class="check-row">
@@ -1631,6 +1671,7 @@ try{
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
 <div class="prog-pop" id="progPop" role="dialog" aria-label="Detalhes do programa" hidden></div>
+<div class="prog-pop" id="amePop" role="dialog" aria-label="Detalhes do AME mensal" hidden></div>
 
 <!-- Área de impressão: montada na hora e visível apenas durante o window.print() -->
 <div class="print-area" id="printArea" aria-hidden="true"></div>
@@ -1988,6 +2029,338 @@ const STATUS_LABEL = {
 const WARN_DAYS = 15;
 
 /* ============================================================
+   1a. AME mensal — Auxílio-Moradia no Exterior
+   ============================================================
+   Índice do posto (Anexo I da Portaria GM-MD 4685) × fator de conversão
+   da localidade (Portaria 494/MRE) × complemento por dependentes.
+   O resultado já está em dólares e é recalculado a cada renderização,
+   então uma edição de posto, país, cidade ou dependentes atualiza a coluna
+   sem precisar gravar um campo derivado no registro. */
+
+function ameFold(v) {
+  return String(v == null ? "" : v)
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[ºª]/g, "")
+    .toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+/* A nacionalidade gravada no cadastro nem sempre usa a mesma grafia da
+   tabela do MRE. "Estados Unidos" é o caso mais comum. */
+const AME_PAISES = {
+  "estadosunidos": "eua",
+  "estadosunidosdaamerica": "eua",
+  "usa": "eua",
+  "unitedstates": "eua",
+  "taiwan": "taiwanprovinciadachina",
+  "vaticano": "santase",
+  "saotomeeprincipe": "saotomeeprincipe"
+};
+
+/* A planilha de origem guarda "DC" na cidade e "Washington" no estado.
+   Algumas grafias alternativas entram aqui para não cair no FCG de Boston. */
+const AME_CIDADES = {
+  "dc": "washington",
+  "washingtondc": "washington",
+  "newyork": "novayork",
+  "cidadedomexico": "mexico",
+  "telaviv": "telaviv",
+  "portofspain": "portofspain",
+  "hongkong": "hongkong",
+  "darsalaam": "darsalaam"
+};
+
+/* País; localidade; é o FCG; fator de conversão. */
+const AME_FATORES_TEXTO = `
+África do Sul;Cidade do Cabo - FCG;Sim;63
+África do Sul;Pretória;Não;63
+Albânia;Tirana;Não;36
+Alemanha;Berlim - FCG;Sim;58
+Alemanha;Frankfurt;Não;58
+Alemanha;Munique;Não;63
+Angola;Luanda - FCG;Sim;163
+Arábia Saudita;Riade;Não;78
+Argélia;Argel;Não;94
+Argentina;Buenos Aires;Não;80
+Argentina;Córdoba - FCG;Sim;25
+Argentina;Mendoza;Não;25
+Argentina;Paso de Los Libres;Não;28
+Argentina;Puerto Iguazu;Não;12
+Armênia;Ierevan;Não;39
+Austrália;Camberra - FCG;Sim;42
+Austrália;Sidney;Não;70
+Áustria;Viena - FCG;Sim;55
+Azerbaijão;Baku;Não;51
+Bahamas;Nassau - FCG;Sim;90
+Bahrein;Manama;Não;57
+Bangladesh;Daca;Não;107
+Barbados;Bridgetown;Não;55
+Belarus;Minsk;Não;33
+Bélgica;Bruxelas - FCG;Sim;43
+Belize;Belmopan;Não;57
+Benin;Cotonou - FCG;Sim;88
+Bolívia;Cobija;Não;38
+Bolívia;Cochabamba;Não;31
+Bolívia;Guayaramerin;Não;25
+Bolívia;La Paz - FCG;Sim;38
+Bolívia;Puerto Quijarro;Não;25
+Bolívia;Santa Cruz de la Sierra;Não;36
+Bósnia e Herzegovina;Sarajevo;Não;34
+Botsuana;Gaborone;Não;60
+Bulgária;Sófia;Não;39
+Burkina Faso;Uagadougou;Não;79
+Cabo Verde;Praia;Não;40
+Camarões;Iaundé;Não;50
+Canadá;Montreal - FCG;Sim;40
+Canadá;Ottawa;Não;46
+Canadá;Toronto;Não;47
+Canadá;Vancouver;Não;53
+Catar;Doha;Não;62
+Cazaquistão;Astana;Não;58
+Chile;Santiago - FCG;Sim;52
+China;Cantão - FCG;Sim;67
+China;Chengdu;Não;69
+China;Hong-Kong;Não;155
+China;Pequim;Não;105
+China;Xangai;Não;105
+Chipre;Nicósia;Não;44
+Colômbia;Bogotá - FCG;Sim;42
+Colômbia;Letícia;Não;19
+República Democrática do Congo;Kinshasa;Não;81
+República do Congo;Brazzaville;Não;58
+Coreia do Norte;Pyongyang;Não;50
+Coreia do Sul;Seul;Não;95
+Croácia;Zagreb;Não;38
+Costa do Marfim;Abidjan - FCG;Sim;63
+Costa Rica;São José;Não;40
+Cuba;Havana;Não;50
+Dinamarca;Copenhague - FCG;Sim;52
+Egito;Cairo;Não;52
+El Salvador;São Salvador;Não;36
+Emirados Árabes Unidos;Abu-Dhabi;Não;68
+Equador;Quito - FCG;Sim;51
+Eslováquia;Bratislava;Não;36
+Eslovênia;Liubliana;Não;28
+Espanha;Barcelona - FCG;Sim;48
+Espanha;Madrid;Não;49
+Estônia;Talin;Não;42
+Etiópia;Adis-Abeba;Não;75
+EUA;Atlanta;Não;46
+EUA;Boston - FCG;Sim;69
+EUA;Chicago;Não;59
+EUA;Hartford;Não;38
+EUA;Houston;Não;60
+EUA;Los Angeles;Não;73
+EUA;Miami;Não;82
+EUA;Nova York;Não;108
+EUA;Orlando;Não;39
+EUA;São Francisco;Não;88
+EUA;Washington;Não;68
+Filipinas;Manila;Não;64
+Finlândia;Helsinki;Não;45
+França;Marselha;Não;55
+França;Paris - FCG;Sim;77
+Gabão;Libreville;Não;100
+Gana;Acra;Não;59
+Geórgia;Tbilisi;Não;36
+Grécia;Atenas;Não;36
+Guatemala;Guatemala;Não;38
+Guiana;Georgetown - FCG;Sim;46
+Guiana;Lethem;Não;22
+Guiana Francesa;Caiena - FCG;Sim;41
+Guiana Francesa;Saint Georges L'oyapock;Não;50
+Guiné;Conacri;Não;57
+Guiné Bissau;Bissau;Não;82
+Guiné Equatorial;Malabo;Não;94
+Haiti;Porto Príncipe - FCG;Sim;63
+Honduras;Tegucigalpa;Não;38
+Hungria;Budapeste;Não;35
+Índia;Mumbai;Não;108
+Índia;Nova Delhi - FCG;Sim;87
+Indonésia;Jacarta;Não;65
+Irã;Teerã;Não;50
+Iraque;Bagdá;Não;50
+Irlanda;Dublin;Não;72
+Israel;Tel-Aviv - FCG;Sim;97
+Itália;Milão;Não;52
+Itália;Roma - FCG;Sim;53
+Jamaica;Kingston - FCG;Sim;39
+Japão;Hamamatsu;Não;80
+Japão;Nagoya - FCG;Sim;80
+Japão;Tóquio;Não;100
+Jordânia;Amã;Não;40
+Kuaite;Kuaite;Não;61
+Líbano;Beirute;Não;63
+Líbia;Trípoli;Não;88
+Malásia;Kuala Lumpur;Não;40
+Mali;Bamako;Não;86
+Marrocos;Rabat;Não;50
+Mauritânia;Nuakchott;Não;50
+México;México - FCG;Sim;50
+Myanmar;Yangon;Não;69
+Moçambique;Maputo;Não;67
+Namíbia;Windhoek - FCG;Sim;63
+Nepal;Katmandu;Não;70
+Nicarágua;Manágua;Não;50
+Nigéria;Abuja;Não;93
+Nigéria;Lagos - FCG;Sim;107
+Noruega;Oslo;Não;36
+Nova Zelândia;Wellington;Não;36
+Omã;Mascate;Não;68
+Palestina;Ramallah;Não;57
+Panamá;Panamá;Não;41
+Paquistão;Islamabad;Não;70
+Países Baixos;Amsterdã - FCG;Sim;62
+Países Baixos;Haia;Não;42
+Paraguai;Assunção;Não;40
+Paraguai;Ciudad del Este;Não;35
+Paraguai;Concepcion - FCG;Sim;17
+Paraguai;Encarnación;Não;17
+Paraguai;Pedro Juan Caballero;Não;28
+Paraguai;Salto del Guairá;Não;23
+Peru;Iquitos - FCG;Sim;26
+Peru;Lima;Não;35
+Polônia;Varsóvia;Não;40
+Portugal;Faro;Não;36
+Portugal;Lisboa;Não;54
+Portugal;Porto - FCG;Sim;36
+Quênia;Nairobi;Não;50
+Reino Unido;Edimburgo;Não;55
+Reino Unido;Londres - FCG;Sim;100
+República Dominicana;São Domingos;Não;46
+República Tcheca;Praga;Não;39
+Romênia;Bucareste;Não;59
+Rússia;Moscou;Não;128
+Santa Lúcia;Castries;Não;51
+Santa Sé;Vaticano;Não;53
+São Tomé e Príncipe;São Tomé;Não;50
+Senegal;Dacar;Não;57
+Sérvia;Belgrado;Não;47
+Singapura;Singapura;Não;117
+Síria;Damasco;Não;55
+Sri Lanka;Colombo;Não;54
+Sudão;Cartum - FCG;Sim;63
+Suécia;Estocolmo - FCG;Sim;41
+Suíça;Berna - FCG;Sim;60
+Suíça;Genebra;Não;89
+Suíça;Zurique;Não;107
+Suriname;Paramaribo;Não;44
+Tailândia;Bangkok;Não;65
+Taiwan, Província da China;Taipé;Não;77
+Tanzânia;Dar-es-Salaam;Não;65
+Timor Leste;Díli;Não;69
+Togo;Lomé;Não;100
+Trinidad e Tobago;Port-of-Spain;Não;57
+Tunísia;Túnis;Não;44
+Turquia;Ancara - FCG;Sim;36
+Turquia;Istambul;Não;57
+Ucrânia;Kiev;Não;94
+Uruguai;Artigas;Não;13
+Uruguai;Chui;Não;12
+Uruguai;Montevidéu - FCG;Sim;48
+Uruguai;Rio Branco;Não;12
+Uruguai;Rivera;Não;19
+Venezuela;Caracas - FCG;Sim;70
+Venezuela;Ciudad Guayana;Não;38
+Venezuela;Puerto Ayacucho;Não;29
+Venezuela;Santa Elena do Uairén;Não;29
+Vietnã;Hanói;Não;63
+Zâmbia;Lusaca;Não;57
+Zimbábue;Harare;Não;42
+`;
+
+const AME_FATORES = new Map();
+for (const linha of AME_FATORES_TEXTO.trim().split(/\r?\n/)) {
+  const [pais, rotulo, marcaFcg, fatorTxt] = linha.split(";").map((v) => v.trim());
+  const chavePais = ameFold(pais);
+  if (!AME_FATORES.has(chavePais)) {
+    AME_FATORES.set(chavePais, { pais, cidades: new Map(), fcg: null });
+  }
+  const entrada = AME_FATORES.get(chavePais);
+  const nomeCidade = rotulo.replace(/\s*-\s*FCG\s*$/i, "").trim();
+  const fator = parseInt(fatorTxt, 10);
+  const cidade = { nome: nomeCidade, rotulo, fator, fcg: /^sim$/i.test(marcaFcg) };
+  entrada.cidades.set(ameFold(nomeCidade), cidade);
+  /* Países sem FCG e com uma única linha na tabela (Rússia/Moscou,
+     Timor-Leste/Díli etc.) usam essa linha como padrão do país. */
+  if (!entrada.padrao) entrada.padrao = cidade;
+  if (cidade.fcg) entrada.fcg = cidade;
+}
+
+/* Anexo I da Portaria GM-MD 4685. O sufixo (AA) da relação identifica o cargo
+   de Adido/Adjunto, única situação em que CF tem o índice 90. */
+function ameIndicePosto(posto) {
+  const p = ameFold(posto);
+  if (!p) return null;
+  if (p === "almirante" || p === "almirantedeesquadra"
+    || p.includes("tenentebrigadeiro") || p.includes("generaldeexercito")) return 150;
+  if (p.includes("vicealmirante") || p.includes("contraalmirante") || p === "calte"
+    || p.includes("generaldedivisao") || p.includes("majorbrigadeiro")) return 100;
+  if (p.startsWith("cmg") || p.includes("capitaodemareguerra") || p.includes("coronel")) return 90;
+  if ((p.startsWith("cf") || p.includes("capitaodefragata") || p.includes("tenentecoronel"))
+    && /aa$/.test(p)) return 90;
+  if (p.startsWith("cf") || p.startsWith("cc") || p.startsWith("ct")
+    || p.includes("capitaodefragata") || p.includes("capitaodecorveta")
+    || p.includes("capitaotenente") || /^1ten/.test(p) || /^2ten/.test(p)
+    || /^primeiroten/.test(p) || /^segundoten/.test(p)
+    || p.includes("aspirante") || p.includes("guardamarinha")) return 80;
+  return 70;
+}
+
+function ameMultiplicador(qtd) {
+  const n = Math.max(0, parseInt(qtd, 10) || 0);
+  return n >= 3 ? 1.10 : n === 2 ? 1.05 : 1;
+}
+
+/* Retorna o valor em dólares e o detalhamento usado no título da célula.
+   A cidade/estado tabelado tem prioridade; depois vem o FCG do país. Se o país
+   não tem FCG, usa a localidade única tabelada para ele (Rússia/Moscou,
+   Timor-Leste/Díli etc.). Só fica sem valor quando o país não está na tabela. */
+function ameMensal(m) {
+  const indice = ameIndicePosto(m && m.posto);
+  const pais = m && m.pais;
+  const chavePais = ameFold(pais);
+  const entrada = AME_FATORES.get(AME_PAISES[chavePais] || chavePais);
+  const vazio = {
+    valor: null, texto: "—", detalhes: "", fator: null, indice,
+    multiplicador: 1, localidade: ""
+  };
+  if (!indice) return { ...vazio, detalhes: "Informe o posto/graduação." };
+  if (!entrada) {
+    return { ...vazio, detalhes: "Sem fator de conversão para o país informado." };
+  }
+
+  const candidatos = [m.cidade, m.estado]
+    .map((v) => ameFold(AME_CIDADES[ameFold(v)] || v))
+    .filter(Boolean);
+  let local = null;
+  for (const chave of candidatos) {
+    if (entrada.cidades.has(chave)) { local = entrada.cidades.get(chave); break; }
+  }
+  if (!local) local = entrada.fcg;
+  if (!local && entrada.padrao) {
+    local = { ...entrada.padrao,
+      rotulo: entrada.padrao.rotulo + " (padrão do país)" };
+  }
+  if (!local) {
+    return { ...vazio, detalhes: "Sem localidade tabelada para o país informado." };
+  }
+
+  const multiplicador = ameMultiplicador(m.qtdDep);
+  const valor = indice * local.fator * multiplicador;
+  const qtd = Math.max(0, parseInt(m.qtdDep, 10) || 0);
+  const detalhes = `${indice} (posto) × ${local.fator} (${local.rotulo}) × ${multiplicador.toFixed(2).replace(".", ",")} (${qtd} dependente${qtd === 1 ? "" : "s"})`;
+  return {
+    valor,
+    texto: "US$ " + formatarCentavos(Math.round(valor * 100)),
+    detalhes,
+    fator: local.fator,
+    indice,
+    multiplicador,
+    localidade: local.rotulo
+  };
+}
+
+/* ============================================================
    1b. Programas
    ============================================================ */
 
@@ -2076,7 +2449,7 @@ const el = {
   rosterEmpty: $("rosterEmpty"), selAll: $("selAll"), btnDeleteSel: $("btnDeleteSel"),
   search: $("search"), filterStatus: $("filterStatus"),
   progressSection: $("progressSection"), progressNote: $("progressNote"),
-  progressEmpty: $("progressEmpty"), progPop: $("progPop"),
+  progressEmpty: $("progressEmpty"), progPop: $("progPop"), amePop: $("amePop"),
   gantt: $("gantt"), ganttScroll: $("ganttScroll"), ganttInner: $("ganttInner"),
   ganttHeader: $("ganttHeader"), ganttBody: $("ganttBody"),
   ganttPrev: $("ganttPrev"), ganttToday: $("ganttToday"), ganttNext: $("ganttNext"),
@@ -3094,6 +3467,7 @@ function militaresFiltrados() {
 }
 
 function renderRoster() {
+  fecharAme();
   const termo = semAcento(el.search.value.trim());
   const lista = militaresFiltrados();
 
@@ -3206,6 +3580,19 @@ function rosterRow(m, termo) {
   tdCur.className = "cell-num";
   tdCur.textContent = brDate(m.inicio) + " → " + brDate(m.fim);
 
+  const ame = ameMensal(m);
+  const tdAme = document.createElement("td");
+  tdAme.className = "cell-num";
+  const btnAme = document.createElement("button");
+  btnAme.type = "button";
+  btnAme.className = "ame-valor";
+  btnAme.textContent = ame.texto;
+  btnAme.setAttribute("aria-label", "Detalhes do AME mensal de " + (m.nome || "militar"));
+  btnAme.setAttribute("aria-expanded", "false");
+  if (ame.detalhes) btnAme.title = ame.detalhes;
+  btnAme.addEventListener("click", () => alternarAme(m, btnAme));
+  tdAme.appendChild(btnAme);
+
   const tdSt = document.createElement("td");
   const tone = STATUS_TONE[s];
   const badge = document.createElement("span");
@@ -3248,7 +3635,7 @@ function rosterRow(m, termo) {
   tdAct.append(ed);
   if (pode("excluir-militar")) tdAct.append(del);
 
-  tr.append(tdSel, tdAv, tdWho, tdId, tdLoc, tdProg, tdCur, tdSt, tdAct);
+  tr.append(tdSel, tdAv, tdWho, tdId, tdLoc, tdProg, tdCur, tdAme, tdSt, tdAct);
   return tr;
 }
 
@@ -3705,12 +4092,11 @@ function abrirProgresso(m, anchor) {
   popAbertoId = m.id;
 }
 
-/* Anchored to the clicked element (bar or row), right-aligned, flipped above
-   when it would overflow the viewport, and clamped horizontally so it never
-   slips off-screen. */
-function posicionarProgresso(anchor) {
+/* Anchored to the clicked element (bar, row or AME value), right-aligned,
+   flipped above when it would overflow the viewport, and clamped horizontally
+   so it never slips off-screen. */
+function posicionarPopover(anchor, pop) {
   if (typeof anchor.getBoundingClientRect !== "function") anchor = el.gantt;
-  const pop = el.progPop;
   const r = anchor.getBoundingClientRect();
   const pr = pop.getBoundingClientRect();
   const margem = 8;
@@ -3724,10 +4110,91 @@ function posicionarProgresso(anchor) {
   pop.style.left = left + "px";
 }
 
+function posicionarProgresso(anchor) {
+  posicionarPopover(anchor, el.progPop);
+}
+
 function fecharProgresso() {
   if (el.progPop.hidden) return;
   el.progPop.hidden = true;
   popAbertoId = null;
+}
+
+/* Mesmo informativo da barra de Progresso, agora para o valor da coluna
+   "AME mensal" da relação. Cada clique alterna abrir/fechar; clicar em outro
+   valor troca o conteúdo e o âncora do `aria-expanded`. */
+let ameAbertoId = null;
+let ameAnchor = null;
+let ameAbertoEm = 0;
+
+function alternarAme(m, anchor) {
+  if (ameAbertoId === m.id && !el.amePop.hidden) { fecharAme(); return; }
+  abrirAme(m, anchor);
+}
+
+function abrirAme(m, anchor) {
+  const ame = ameMensal(m);
+  const pop = el.amePop;
+  pop.innerHTML = "";
+
+  const h = document.createElement("h3");
+  h.textContent = m.nome || "Sem nome";
+  pop.appendChild(h);
+  if (m.posto) {
+    const posto = document.createElement("p");
+    posto.className = "prog-pop-posto";
+    posto.textContent = m.posto;
+    pop.appendChild(posto);
+  }
+
+  const qtd = m.dependentes ? Math.max(0, parseInt(m.qtdDep, 10) || 0) : 0;
+  const acrescimo = ame.multiplicador > 1
+    ? "+" + Math.round((ame.multiplicador - 1) * 100) + "%" : "sem acréscimo";
+  const local = [m.cidade, m.estado].filter(Boolean).join(" · ");
+  const dl = document.createElement("dl");
+  const linhas = [
+    ["AME mensal", ame.texto],
+    ["Índice do posto", ame.indice == null ? "—" : String(ame.indice)],
+    ["Fator de conversão", ame.fator == null ? "—" : String(ame.fator)],
+    ["Localidade / FCG", ame.localidade || "—"],
+    ["Dependentes", qtd
+      ? qtd + (qtd === 1 ? " dependente" : " dependentes") + " · " + acrescimo
+      : "—"],
+    ["País", m.pais || "—"],
+    ["Cidade / Estado", local || "—"]
+  ];
+  for (const [k, v] of linhas) {
+    const dt = document.createElement("dt");
+    dt.textContent = k;
+    const dd = document.createElement("dd");
+    dd.textContent = v;
+    dl.append(dt, dd);
+  }
+  pop.appendChild(dl);
+
+  const nota = document.createElement("p");
+  nota.className = "prog-pop-nota";
+  nota.textContent = ame.detalhes || "Sem fator de conversão para a localidade informada.";
+  pop.appendChild(nota);
+
+  pop.hidden = false;
+  posicionarPopover(anchor, pop);
+  if (ameAnchor && ameAnchor !== anchor) ameAnchor.setAttribute("aria-expanded", "false");
+  ameAnchor = anchor;
+  anchor.setAttribute("aria-expanded", "true");
+  ameAbertoId = m.id;
+  /* O clique pode provocar um scroll de ajuste no contêiner da tabela; não
+     fechar o informativo por causa desse primeiro evento. */
+  ameAbertoEm = Date.now();
+  fecharProgresso();
+}
+
+function fecharAme() {
+  if (el.amePop.hidden) return;
+  el.amePop.hidden = true;
+  if (ameAnchor) ameAnchor.setAttribute("aria-expanded", "false");
+  ameAnchor = null;
+  ameAbertoId = null;
 }
 
 /* ---- gantt toolbar: navigate and zoom ---- */
@@ -3835,13 +4302,21 @@ el.ganttSelClear.addEventListener("click", () => {
 });
 
 document.addEventListener("click", (ev) => {
-  if (el.progPop.hidden) return;
-  if (ev.target.closest("#progPop") || ev.target.closest(".gantt-row")) return;
-  fecharProgresso();
+  if (!el.progPop.hidden && !ev.target.closest("#progPop") && !ev.target.closest(".gantt-row"))
+    fecharProgresso();
+  if (!el.amePop.hidden && !ev.target.closest("#amePop") && !ev.target.closest(".ame-valor"))
+    fecharAme();
 });
-document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") fecharProgresso(); });
-window.addEventListener("resize", fecharProgresso);
-window.addEventListener("scroll", fecharProgresso, true);
+document.addEventListener("keydown", (ev) => {
+  if (ev.key !== "Escape") return;
+  fecharProgresso();
+  fecharAme();
+});
+window.addEventListener("resize", () => { fecharProgresso(); fecharAme(); });
+window.addEventListener("scroll", () => {
+  fecharProgresso();
+  if (Date.now() - ameAbertoEm > 200) fecharAme();
+}, true);
 
 /* ============================================================
    9. Zoom e pan
@@ -4149,6 +4624,32 @@ function syncFamilia() {
   renderFamilia(el.formEl.dependentes.checked && parseInt($("fQtdDep").value, 10) > 0
     ? parseInt($("fQtdDep").value, 10)
     : 0);
+}
+
+/* Prévia do AME no cadastro: usa as mesmas regras da relação, mas lendo o
+   formulário em vez de um registro já salvo. Qualquer alteração relevante
+   recalcula os três fatores e o resultado em dólares. */
+function syncAmePreview() {
+  if (!$("amePreviewValor")) return;
+  const posto = $("fPosto").value.trim();
+  const pais = $("fPais").value.trim();
+  const cidade = $("fCidade").value.trim();
+  const estado = $("fEstado").value.trim();
+  const temDep = el.formEl.dependentes.checked;
+  const qtd = temDep ? Math.max(0, parseInt($("fQtdDep").value, 10) || 0) : 0;
+  const r = ameMensal({ posto, pais, cidade, estado, qtdDep: qtd });
+
+  $("amePreviewValor").textContent = r.valor == null ? "—" : r.texto;
+  $("amePreviewPosto").textContent = posto ? r.indice + " · " + posto : "—";
+  $("amePreviewLocal").textContent = r.localidade
+    ? r.fator + " · " + r.localidade
+    : (pais ? "Sem fator para o país" : "—");
+  $("amePreviewDep").textContent = temDep
+    ? qtd + " · +" + Math.round((r.multiplicador - 1) * 100) + "%"
+    : "0 · sem acréscimo";
+  $("amePreviewFormula").textContent = r.valor == null
+    ? (r.detalhes || "Preencha posto, país/cidade e dependentes para calcular.")
+    : r.detalhes + " = " + r.texto;
 }
 
 function renderFamilia(n) {
@@ -4525,6 +5026,7 @@ function abrirForm(id) {
   $("fFotoFile").value = "";
   pendingFoto = m ? m.foto || "" : "";
   syncPreviewFoto($("fPosto").value, $("fNome").value);
+  syncAmePreview();
 
   [ $("fTipoAcesso"), $("fNome"), $("fInicio"), $("fFim"), $("fQtdDep"), $("fTipoConclave") ]
     .forEach((f) => f.classList.remove("field-error"));
@@ -4622,9 +5124,11 @@ $("fSigla").addEventListener("input", () => $("fSigla").value = $("fSigla").valu
 
 el.formEl.addEventListener("input", () => {
   if (papelAtual() === "usuario") formularioUsuarioAlterado = true;
+  syncAmePreview();
 });
 el.formEl.addEventListener("change", () => {
   if (papelAtual() === "usuario") formularioUsuarioAlterado = true;
+  syncAmePreview();
 });
 
 $("fCancel").addEventListener("click", () => {
@@ -5232,11 +5736,89 @@ $("btnExport").addEventListener("click", () => {
   toast("CSV gerado com " + militares.length + " registros.", "ok");
 });
 
-$("btnSample").addEventListener("click", async () => {
-  if (!pode("carregar-exemplo")) {
-    toast("Seu nível de acesso não permite carregar exemplos.", "err");
-    return;
-  }
+/* Base de exemplo usada pelo botão "Carregar exemplo". Os seis registros
+   lotados nos EUA preservam posto, idade, estado, cidade, portaria, programa,
+   dependentes e datas da relação recebida; nome e NIP são fictícios e as fotos
+   reais não são copiadas. A cada localidade da tabela da Portaria 494/MRE
+   corresponde um registro, e alguns países fora da tabela entram para testar
+   o caminho sem fator de conversão. */
+const EXEMPLO_EUA = [
+  { posto: "SO-FN-IF", nome: "Alexandre Exemplo Gomes", idade: 51, identidade: "00.1001.01", pais: "Estados Unidos", sigla: "USA", estado: "Washington", cidade: "DC", portaria: "Port. 07 de 2026", dependentes: true, qtdDep: 3, programa: "Intercâmbio", inicio: "2027-01-01", fim: "2028-02-01" },
+  { posto: "CT (AFN)", nome: "Beatriz Exemplo Barbosa", idade: 47, identidade: "00.1001.02", pais: "Estados Unidos", sigla: "USA", estado: "Washington", cidade: "DC", dependentes: true, qtdDep: 2, programa: "Curso", inicio: "2026-12-10", fim: "2027-03-26" },
+  { posto: "SO FN IF", nome: "Carlos Exemplo Menezes", idade: 49, identidade: "", pais: "Estados Unidos", sigla: "USA", estado: "Kansas", cidade: "", dependentes: true, qtdDep: 1, programa: "Curso", inicio: "2026-12-08", fim: "2028-01-20" },
+  { posto: "3º SG-FN-IF", nome: "Daniela Exemplo Corrêa", idade: 39, identidade: "00.1001.04", pais: "Estados Unidos", sigla: "USA", estado: "Louisiana", cidade: "", portaria: "Portaria Nº 157/MB/MD, de 10JUN2025", dependentes: false, qtdDep: 0, programa: "Intercâmbio", inicio: "2026-11-07", fim: "2027-03-13" },
+  { posto: "1º SG", nome: "Marcelo Exemplo Alves", idade: 43, identidade: "00.1001.05", pais: "Estados Unidos", sigla: "USA", estado: "New York", cidade: "Nova York", portaria: "Portaria Nº 103230", dependentes: true, qtdDep: 3, programa: "Curso", inicio: "2026-09-29", fim: "2026-10-31" },
+  { posto: "2º SG", nome: "Renata Exemplo Medeiros", idade: 39, identidade: "00.1001.06", pais: "Estados Unidos", sigla: "USA", estado: "New Jersey", cidade: "Atlantic City", portaria: "Portaria Nº 103230", dependentes: true, qtdDep: 3, programa: "Intercâmbio", inicio: "2026-09-29", fim: "2026-10-31" }
+];
+
+/* Postos de todos os índices usados pelo cálculo do AME. */
+const EXEMPLO_POSTOS = [
+  "Almirante de Esquadra", "Vice-Almirante", "Contra-Almirante",
+  "Capitão de Mar e Guerra", "Capitão de Fragata", "Capitão de Corveta",
+  "Capitão-Tenente", "Primeiro-Tenente", "Segundo-Tenente",
+  "Guarda-Marinha (Praças Especiais)", "Suboficial", "Primeiro-Sargento",
+  "Segundo-Sargento", "Terceiro-Sargento", "Cabo", "Marinheiro"
+];
+
+/* Casos especiais do exemplo: quatro países fora da tabela e Timor-Leste com
+   hífen, que usa o fator 69 registrado na tabela como "Timor Leste". */
+const EXEMPLO_CASOS_ESPECIAIS = [
+  { pais: "Brasil", cidade: "Brasília", estado: "Distrito Federal", observacoes: "Teste: o Brasil não tem fator de conversão na tabela." },
+  { pais: "Congo (RDC)", cidade: "Kinshasa", estado: "Kinshasa", observacoes: "Teste: a tabela usa 'República Democrática do Congo', grafia diferente." },
+  { pais: "Timor-Leste", cidade: "Díli", estado: "Díli", observacoes: "Teste: a tabela registra 'Timor Leste', sem hífen, com fator 69." },
+  { pais: "Mônaco", cidade: "Monaco-Ville", estado: "Monaco-Ville", observacoes: "Teste: país fora da tabela de fatores." },
+  { pais: "Maldivas", cidade: "Malé", estado: "Malé", observacoes: "Teste: país fora da tabela de fatores." }
+];
+
+const EXEMPLO_SIGLAS = {
+  "EUA": "USA", "Reino Unido": "GBR", "Coreia do Sul": "KOR", "Coreia do Norte": "PRK",
+  "República Democrática do Congo": "COD", "República do Congo": "COG",
+  "República Dominicana": "DOM", "República Tcheca": "CZE",
+  "Taiwan, Província da China": "TWN", "Santa Sé": "VAT",
+  "São Tomé e Príncipe": "STP", "Bósnia e Herzegovina": "BIH",
+  "Costa do Marfim": "CIV", "Emirados Árabes Unidos": "ARE",
+  "Guiné Bissau": "GNB", "Guiné Equatorial": "GNQ", "Países Baixos": "NLD",
+  "Trinidad e Tobago": "TTO", "África do Sul": "ZAF", "Bahamas": "BHS",
+  "Mônaco": "MCO", "Maldivas": "MDV", "Brasil": "BRA"
+};
+
+/* Cidades dos EUA que já têm estado no cadastro — evita combinações
+   impossíveis como "Atlanta, California" nos registros de teste. */
+const EXEMPLO_UF_CIDADE = {
+  "Atlanta": "Geórgia", "Boston": "Massachusetts", "Chicago": "Illinois",
+  "Hartford": "Connecticut", "Houston": "Texas", "Los Angeles": "California",
+  "Miami": "Flórida", "Nova York": "New York", "Orlando": "Flórida",
+  "São Francisco": "California", "Washington": "Distrito de Colúmbia"
+};
+
+function siglaExemplo(pais) {
+  if (EXEMPLO_SIGLAS[pais]) return EXEMPLO_SIGLAS[pais];
+  return siglaDe(pais) || String(pais).normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z]/g, "").slice(0, 3).toUpperCase();
+}
+
+function registroExemplo(a) {
+  return {
+    id: uid(), posto: a.posto, nome: a.nome, idade: a.idade,
+    identidade: mascaraNIP(a.identidade || ""),
+    telefone: a.telefone || "", email: a.email || "",
+    pais: a.pais, sigla: a.sigla || siglaExemplo(a.pais),
+    estado: a.estado || "", cidade: a.cidade || "",
+    alugouCasa: !!a.alugouCasa, enderecoAluguel: a.enderecoAluguel || "",
+    dataEntradaAluguel: a.dataEntradaAluguel || "",
+    previsaoSaidaAluguel: a.previsaoSaidaAluguel || "",
+    contratoAluguel: a.contratoAluguel || "", valorAluguel: a.valorAluguel || "",
+    valorMensalAluguel: a.valorMensalAluguel || "", moedaAluguel: a.moedaAluguel || "",
+    portaria: a.portaria || "", nup: a.nup || "",
+    saidaPais: a.saidaPais || "", regressoPais: a.regressoPais || "",
+    observacoes: a.observacoes || "", numero: a.numero || "",
+    programa: a.programa || "Curso", tipoConclave: a.tipoConclave || "",
+    dependentes: !!a.dependentes, qtdDep: a.dependentes ? (a.qtdDep || 0) : 0,
+    inicio: a.inicio || "", fim: a.fim || "", foto: ""
+  };
+}
+
+function registrosDeExemplo() {
   const hoje = new Date();
   hoje.setHours(0, 0, 0, 0);
   const desloca = (dias) => {
@@ -5245,10 +5827,12 @@ $("btnSample").addEventListener("click", async () => {
     const p = (x) => String(x).padStart(2, "0");
     return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
   };
-  // One Conclave, one Intercâmbio, the rest Curso, so the new column and the
-  // conclave type are both visible in the sample data.
+  const lista = [];
+
+  /* Os oito registros originais permanecem: além de cobrirem os três status,
+     são os nomes usados pelos testes de acesso (João Vitor, Helena etc.). */
   const curso = ["Curso", ""];
-  const amostras = [
+  const originais = [
     { posto: "Capitão",      nome: "João Vitor Alencar",  idade: 34, identidade: "12.3456.78",  telefone: "+55 51 99999-0000", email: "joao.alencar@exemplo.gov.br", pais: "Brasil",     estado: "Minas Gerais",     cidade: "Belo Horizonte",   alugouCasa: true, enderecoAluguel: "Rua das Palmeiras, 100 — apto. 42", dataEntradaAluguel: "2025-08-01", previsaoSaidaAluguel: "2026-07-31", valorAluguel: "18.000,00", moedaAluguel: "BRL", portaria: "Portaria nº 1.402/2025 — DGMG", numero: "01/2026", dependentes: true,  qtdDep: 2, inicio: desloca(-90),  fim: desloca(120),  status: "verde" },
     { posto: "1º Tenente",   nome: "Beatriz Nogueira",    idade: 29, identidade: "12.4011.22",  pais: "Brasil",     estado: "São Paulo",         cidade: "Campo Limpo",      portaria: "Portaria nº 1.402/2025 — DGMG", dependentes: false, qtdDep: 0, inicio: desloca(-60),  fim: desloca(9),    status: "amarelo" },
     { posto: "Sargento",     nome: "Paulo Renner",        idade: 41, identidade: "11.9027.33",  pais: "Brasil",     estado: "Rio Grande do Sul", cidade: "Porto Alegre",     portaria: "Portaria nº 1.118/2024 — DGMG", dependentes: true,  qtdDep: 3, inicio: desloca(-200), fim: desloca(-25),  status: "vermelho" },
@@ -5258,21 +5842,81 @@ $("btnSample").addEventListener("click", async () => {
     { posto: "Capitão",      nome: "Dmitri Volkov",       idade: 36, identidade: "13.2400.77",  pais: "Rússia",     estado: "Distrito Central", cidade: "Moscou",           portaria: "Portaria Conjunta 12/2025",      numero: "03/2026", dependentes: true,  qtdDep: 2, inicio: desloca(-80),  fim: desloca(30),   status: "verde", programa: "Intercâmbio" },
     { posto: "1º Tenente",   nome: "Sofia Almeida",       idade: 31, identidade: "13.2885.88",  pais: "Brasil",     estado: "Espírito Santo",   cidade: "Vitória",          portaria: "Portaria nº 1.402/2025 — DGMG", dependentes: false, qtdDep: 0, inicio: desloca(-10),  fim: desloca(6),    status: "amarelo" }
   ].map((a) => Object.assign({ programa: curso[0], tipoConclave: curso[1] }, a));
-  for (const a of amostras) {
-    const registro = {
-      id: uid(), posto: a.posto, nome: a.nome, idade: a.idade, identidade: a.identidade,
-      telefone: a.telefone || "", email: a.email || "",
-      pais: a.pais, sigla: siglaDe(a.pais), estado: a.estado, cidade: a.cidade,
-      alugouCasa: !!a.alugouCasa, enderecoAluguel: a.enderecoAluguel || "",
-      dataEntradaAluguel: a.dataEntradaAluguel || "",
-      previsaoSaidaAluguel: a.previsaoSaidaAluguel || "",
-      contratoAluguel: a.contratoAluguel || "", valorAluguel: a.valorAluguel || "",
-      valorMensalAluguel: a.valorMensalAluguel || "",
-      moedaAluguel: a.moedaAluguel || "",
-      portaria: a.portaria, nup: a.nup || "", numero: a.numero || "", observacoes: a.observacoes || "", dependentes: a.dependentes, qtdDep: a.qtdDep,
-      programa: a.programa, tipoConclave: a.tipoConclave,
-      inicio: a.inicio, fim: a.fim, foto: ""
-    };
+  for (const a of originais) lista.push(registroExemplo(a));
+  for (const a of EXEMPLO_EUA) lista.push(registroExemplo(a));
+
+  /* Uma linha por localidade da tabela — cidades exatas entram no cálculo;
+     quando a cidade não confere, o teste cai no FCG do país. */
+  const moedas = ["USD", "EUR", "GBP", "BRL"];
+  AME_FATORES_TEXTO.trim().split(/\r?\n/).forEach((linha, i) => {
+    const [pais, rotulo, marcaFcg] = linha.split(";").map((v) => v.trim());
+    const cidade = rotulo.replace(/\s*-\s*FCG\s*$/i, "").trim();
+    const ufs = Object.keys(estadosDoPais(pais) || {}).sort((a, b) => a.localeCompare(b, "pt-BR"));
+    const estado = EXEMPLO_UF_CIDADE[cidade] || (ufs.length ? ufs[i % ufs.length] : cidade);
+    const dependentes = i % 4;
+    const programa = i % 7 === 0 ? "Conclave" : i % 5 === 0 ? "Intercâmbio" : "Curso";
+    const tipoConclave = programa === "Conclave" ? TIPOS_CONCLAVE[i % TIPOS_CONCLAVE.length].sigla : "";
+    const status = i % 3;
+    const alugouCasa = i % 4 === 0;
+    const contrato = i % 8 === 0 ? "Anual" : "Mensal";
+    const valor = 800 + (i % 12) * 150;
+    const n = String(i + 1).padStart(3, "0");
+    lista.push(registroExemplo({
+      posto: EXEMPLO_POSTOS[i % EXEMPLO_POSTOS.length],
+      nome: "Militar Exemplo " + n,
+      idade: 26 + (i % 28),
+      identidade: String(20000000 + i * 137),
+      telefone: "+55 51 9" + String(1000 + i).padStart(4, "0") + "-000" + (i % 10),
+      email: "militar.exemplo." + n + "@teste.invalid",
+      pais, sigla: siglaExemplo(pais), estado, cidade,
+      alugouCasa, enderecoAluguel: alugouCasa ? "Rua de Teste, " + (100 + i) : "",
+      dataEntradaAluguel: alugouCasa ? desloca(-120 + (i % 30)) : "",
+      previsaoSaidaAluguel: alugouCasa ? desloca(180 + (i % 60)) : "",
+      contratoAluguel: alugouCasa ? contrato : "",
+      valorAluguel: alugouCasa ? valor.toLocaleString("pt-BR") + ",00" : "",
+      valorMensalAluguel: alugouCasa && contrato === "Anual"
+        ? Math.round(valor / 12).toLocaleString("pt-BR") + ",00" : "",
+      moedaAluguel: alugouCasa ? moedas[i % moedas.length] : "",
+      portaria: "Portaria de teste nº " + n + "/2026",
+      nup: "NUP-TESTE-" + String(i + 1).padStart(4, "0"),
+      saidaPais: desloca(-10 - (i % 20)),
+      regressoPais: desloca(400 + (i % 90)),
+      observacoes: "Registro de teste — " + (marcaFcg === "Sim" ? "FCG" : "localidade")
+        + " da tabela Portaria 494/MRE.",
+      numero: n + "/2026",
+      programa, tipoConclave,
+      dependentes: dependentes > 0, qtdDep: dependentes,
+      inicio: desloca(-90 - (i % 60)),
+      fim: status === 0 ? desloca(120 + (i % 90))
+        : status === 1 ? desloca(9 + (i % 5)) : desloca(-25 - (i % 40))
+    }));
+  });
+
+  /* Países sem fator: o objetivo é ver o AME mostrar "—" com o motivo. */
+  EXEMPLO_CASOS_ESPECIAIS.forEach((a, j) => lista.push(registroExemplo({
+    ...a,
+    posto: EXEMPLO_POSTOS[(j + 3) % EXEMPLO_POSTOS.length],
+    nome: "Militar Sem Fator " + String(j + 1).padStart(2, "0"),
+    idade: 30 + j * 3,
+    identidade: String(30000000 + j * 211),
+    email: "sem.fator." + (j + 1) + "@teste.invalid",
+    dependentes: j % 3 > 0,
+    qtdDep: j % 3,
+    programa: j % 2 ? "Intercâmbio" : "Curso",
+    inicio: desloca(-60 - j * 10),
+    fim: desloca(30 + j * 20)
+  })));
+
+  return lista;
+}
+
+$("btnSample").addEventListener("click", async () => {
+  if (!pode("carregar-exemplo")) {
+    toast("Seu nível de acesso não permite carregar exemplos.", "err");
+    return;
+  }
+  const registros = registrosDeExemplo();
+  for (const registro of registros) {
     registrarHistorico(registro, null, "dados de exemplo");
     militares.push(registro);
   }
@@ -5280,7 +5924,7 @@ $("btnSample").addEventListener("click", async () => {
   await garantirAcessosMilitares();
   render();
   if (pode("gerenciar-contas")) renderContas();
-  toast("Exemplo carregado: " + amostras.length + " militares · acessos individuais criados.", "ok");
+  toast("Exemplo carregado: " + registros.length + " militares · acessos individuais criados.", "ok");
 });
 
 $("btnClear").addEventListener("click", () => {
@@ -5554,7 +6198,7 @@ function montarPrintRelacao(lista) {
   table.className = "print-table";
   const thead = document.createElement("thead");
   const htr = document.createElement("tr");
-  for (const c of ["#", "Posto/Graduação", "Militar", "NIP", "Localização", "Programa", "Período", "Status"]) {
+  for (const c of ["#", "Posto/Graduação", "Militar", "NIP", "Localização", "Programa", "Período", "AME mensal", "Status"]) {
     const th = document.createElement("th");
     th.textContent = c;
     if (c === "#") th.className = "col-num";
@@ -5574,6 +6218,7 @@ function montarPrintRelacao(lista) {
       local || "—",
       rotuloPrograma(m),
       brDate(m.inicio) + " → " + brDate(m.fim),
+      ameMensal(m).texto,
       STATUS_LABEL[s]
     ];
     const tr = document.createElement("tr");

@@ -43,6 +43,19 @@ Os testes abrem o HTML final no Microsoft Edge e verificam login, logout e permi
 | Gestor | `gestor` | `gestor2026` |
 | Usuário | `usuario` | `usuario2026` |
 
+## Dados de exemplo
+
+O botão **Carregar exemplo** gera 214 registros de teste:
+
+- os 8 registros originais (João Vitor Alencar, Helena Vasconcelos etc.), usados também pelos testes de acesso;
+- os 6 militares lotados nos Estados Unidos da relação recebida, com posto, idade, estado, cidade, portaria, programa, dependentes e datas preservados. Nomes e NIPs são fictícios e as fotos reais não são copiadas;
+- 1 registro para cada uma das 195 localidades da tabela de fatores da Portaria 494/MRE, com postos de todos os índices do AME, três status, programas Curso/Intercâmbio/Conclave, dependentes de 0 a 3, aluguel mensal/anual e permissionamento de saída do país;
+- 5 casos especiais: 4 países sem fator na tabela (Brasil, Congo (RDC), Mônaco e Maldivas) e Timor-Leste com a grafia hifenizada, que usa o fator 69 registrado como “Timor Leste”.
+
+Quando a cidade ou o estado informado não está na tabela, o AME usa o FCG do país. Se o país não tiver FCG, usa a localidade única tabelada para ele — por exemplo, Rússia usa Moscou (128) e Timor-Leste usa Díli (69), independentemente do estado selecionado.
+
+Os registros são montados em tempo de execução a partir da própria tabela de fatores, então novas localidades entram no exemplo automaticamente.
+
 ## Estrutura
 
 - `src/app.html` — fonte da aplicação (HTML, CSS e JavaScript).

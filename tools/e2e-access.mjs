@@ -170,9 +170,20 @@ try {
     Object.values(adminButtons).every((hidden) => hidden === false),
     JSON.stringify(adminButtons));
 
+  const coberturaExemplo = await page.evaluate(() => ({
+    total: registrosDeExemplo().length,
+    localidades: AME_FATORES_TEXTO.trim().split(/\r?\n/).length,
+    eua: EXEMPLO_EUA.length,
+    casosEspeciais: EXEMPLO_CASOS_ESPECIAIS.length
+  }));
+  ok('o exemplo cobre todas as localidades da tabela, os EUA e casos especiais',
+    coberturaExemplo.total === 8 + coberturaExemplo.localidades
+      + coberturaExemplo.eua + coberturaExemplo.casosEspeciais,
+    JSON.stringify(coberturaExemplo));
+
   await page.click('#btnSample');
-  await waitFor(() => document.querySelectorAll('#rosterBody tr').length === 8,
-    null, 'Admin carrega os dados de exemplo');
+  await waitFor((total) => document.querySelectorAll('#rosterBody tr').length === total,
+    coberturaExemplo.total, 'Admin carrega os dados de exemplo');
   await waitFor(() => militares.every((m) =>
     contas.filter((c) => c.papel === 'usuario' && c.militarId === m.id).length === 1),
   null, 'Admin cria um acesso individual para cada militar');
@@ -190,6 +201,33 @@ try {
       const militar = militares.find((m) => m.id === conta.militarId);
       return !!militar && militar.nome === 'João Vitor Alencar';
     }));
+
+  const ameCobertura = await page.evaluate(() => {
+    const registros = registrosDeExemplo();
+    return {
+      exata: ameMensal(registros.find((m) => m.pais === 'EUA' && m.cidade === 'Nova York')),
+      fcg: ameMensal(registros.find((m) => m.pais === 'Estados Unidos' && m.estado === 'Kansas')),
+      semFator: ameMensal(registros.find((m) => m.pais === 'Brasil'))
+    };
+  });
+  ok('o exemplo exercita cidade exata, FCG e ausência de fator',
+    ameCobertura.exata.fator === 108 && ameCobertura.exata.localidade === 'Nova York'
+      && ameCobertura.fcg.fator === 69 && /Boston/.test(ameCobertura.fcg.localidade)
+      && ameCobertura.semFator.valor === null,
+    JSON.stringify(ameCobertura));
+
+  const amesPadraoPais = await page.evaluate(() => ({
+    russia: ameMensal({ posto: 'Primeiro-Tenente', pais: 'Rússia', estado: 'Distrito Sul',
+      cidade: '', dependentes: false, qtdDep: 0 }),
+    timor: ameMensal({ posto: 'Primeiro-Tenente', pais: 'Timor-Leste', estado: 'Distrito Sul',
+      cidade: '', dependentes: false, qtdDep: 0 })
+  }));
+  ok('estado fora da tabela usa o fator tabelado do país',
+    amesPadraoPais.russia.fator === 128 && amesPadraoPais.russia.valor === 10240
+      && /Moscou/.test(amesPadraoPais.russia.localidade)
+      && amesPadraoPais.timor.fator === 69 && amesPadraoPais.timor.valor === 5520
+      && /Díli/.test(amesPadraoPais.timor.localidade),
+    JSON.stringify(amesPadraoPais));
 
   await page.click('#btnAdd');
   await page.waitForSelector('#dlgForm[open]');
@@ -782,10 +820,111 @@ try {
   await logout();
   ok('Admin volta a entrar após trocar de sessão', await login('admin', 'marinha2026'));
   ok('a relação continua completa para o Admin',
-    await page.evaluate(() => militares.length === 10));
+    await page.evaluate((total) => militares.length === total,
+      coberturaExemplo.total + 2));
   ok('os acessos individuais continuam vinculados aos respectivos militares',
     await page.evaluate(() => militares.every((m) =>
       contas.filter((c) => c.militarId === m.id).length === 1)));
+
+  const colunasRoster = await page.evaluate(() =>
+    [...document.querySelectorAll('#rosterTable thead th')].map((th) => th.textContent));
+  const idxAme = colunasRoster.findIndex((t) => t.includes('AME mensal'));
+  const idxStatus = colunasRoster.findIndex((t) => t.includes('Status'));
+  ok('a coluna AME mensal fica entre o período e o status',
+    idxAme >= 0 && idxAme === idxStatus - 1, colunasRoster.join(' | '));
+
+  const ameExemplo = await page.evaluate(() => ameMensal({
+    posto: 'Primeiro-Sargento', pais: 'Argentina', cidade: 'Mar del Plata',
+    dependentes: true, qtdDep: 2
+  }));
+  ok('AME usa índice do posto, FCG e acréscimo por dependentes',
+    ameExemplo.valor === 1837.5 && ameExemplo.texto === 'US$ 1.837,50',
+    JSON.stringify(ameExemplo));
+
+  const indicesTenente = await page.evaluate(() => ({
+    primeiro: ameIndicePosto('Primeiro-Tenente'),
+    segundo: ameIndicePosto('Segundo-Tenente'),
+    primeiroAbreviado: ameIndicePosto('1º Tenente'),
+    segundoAbreviado: ameIndicePosto('2º Tenente'),
+  }));
+  ok('Primeiro-Tenente e Segundo-Tenente usam índice 80',
+    Object.values(indicesTenente).every((indice) => indice === 80),
+    JSON.stringify(indicesTenente));
+
+  const ameSemFator = await page.evaluate(() => ameMensal({
+    posto: 'Segundo-Tenente', pais: 'Brasil', cidade: 'Recife',
+    dependentes: false, qtdDep: 0
+  }));
+  ok('AME fica sem valor quando não há fator de conversão',
+    ameSemFator.valor === null && ameSemFator.texto === '—',
+    JSON.stringify(ameSemFator));
+
+  await page.evaluate(() => {
+    abrirForm(null);
+    const dispara = (id, valor, tipo) => {
+      const campo = document.getElementById(id);
+      campo.value = valor;
+      campo.dispatchEvent(new Event(tipo, { bubbles: true }));
+    };
+    dispara('fPosto', 'Primeiro-Sargento', 'input');
+    dispara('fPais', 'Argentina', 'change');
+    dispara('fCidade', 'Mar del Plata', 'input');
+    const dep = document.getElementById('fDependentes');
+    dep.checked = true;
+    dep.dispatchEvent(new Event('change', { bubbles: true }));
+    dispara('fQtdDep', '2', 'input');
+  });
+  const ameForm = await page.evaluate(() => {
+    const filhos = [...document.getElementById('amePreview').parentElement.children];
+    const preview = {
+      valor: document.getElementById('amePreviewValor').textContent,
+      formula: document.getElementById('amePreviewFormula').textContent,
+      local: document.getElementById('amePreviewLocal').textContent,
+      depend: document.getElementById('amePreviewDep').textContent,
+      antesDoAluguel: filhos.findIndex((d) => d.id === 'amePreview')
+        < filhos.findIndex((d) => d.querySelector('#labAlugouCasa'))
+    };
+    document.getElementById('fCancel').click();
+    return preview;
+  });
+  ok('o cadastro mostra a prévia do cálculo antes do aluguel',
+    ameForm.antesDoAluguel && ameForm.valor === 'US$ 1.837,50'
+      && ameForm.local === '25 · Córdoba - FCG' && ameForm.depend.startsWith('2 · +5%'),
+    JSON.stringify(ameForm));
+
+  const ameLinha = await page.evaluate(() => {
+    const btn = document.querySelector('#rosterBody .ame-valor');
+    return {
+      nome: btn.closest('tr').querySelector('.nm-btn').textContent.trim(),
+      valor: btn.textContent.trim()
+    };
+  });
+  await page.click('#rosterBody .ame-valor');
+  await page.waitForSelector('#amePop:not([hidden])');
+  const popAme = await page.evaluate(() => ({
+    nome: document.querySelector('#amePop h3').textContent.trim(),
+    posto: document.querySelector('#amePop .prog-pop-posto').textContent.trim(),
+    linhas: [...document.querySelectorAll('#amePop dt')].map((dt) => dt.textContent.trim()),
+    valores: [...document.querySelectorAll('#amePop dd')].map((dd) => dd.textContent.trim()),
+    nota: document.querySelector('#amePop .prog-pop-nota').textContent.trim(),
+    expandidos: document.querySelectorAll('.ame-valor[aria-expanded="true"]').length
+  }));
+  ok('clicar no valor de AME abre o informativo da relação',
+    popAme.nome === ameLinha.nome && popAme.valores[0] === ameLinha.valor
+      && popAme.linhas.includes('Fator de conversão') && popAme.expandidos === 1,
+    JSON.stringify(popAme));
+
+  await page.evaluate(() => document.querySelector('.ame-valor[aria-expanded="true"]').click());
+  await page.waitForFunction(() => document.getElementById('amePop').hidden);
+  ok('um segundo clique fecha o informativo de AME',
+    await page.evaluate(() => document.getElementById('amePop').hidden
+      && document.querySelectorAll('.ame-valor[aria-expanded="true"]').length === 0));
+
+  await page.evaluate(() => document.querySelector('#rosterBody .ame-valor').click());
+  await page.waitForSelector('#amePop:not([hidden])');
+  await page.keyboard.press('Escape');
+  ok('Esc fecha o informativo de AME',
+    await page.evaluate(() => document.getElementById('amePop').hidden));
 
   ok('nenhum erro de JavaScript durante os testes', browserErrors.length === 0,
     browserErrors.join(' | '));
