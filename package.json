@@ -1,0 +1,9 @@
+{
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "test:access": "node tools/e2e-access.mjs"
+  },
+  "devDependencies": {
+    "puppeteer-core": "^25.12.0"
+  }
+}
