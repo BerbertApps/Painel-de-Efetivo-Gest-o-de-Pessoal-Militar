@@ -43,6 +43,31 @@ async function waitFor(fn, arg, description, timeout = 8000) {
   return false;
 }
 
+// Clica em Imprimir relação sem abrir a caixa de impressão do navegador e lê o
+// documento montado. O afterprint sintético devolve o painel ao estado normal.
+async function imprimirRelacaoTeste() {
+  return page.evaluate(() => {
+    const original = window.print;
+    let chamadas = 0;
+    window.print = () => {
+      chamadas++;
+      window.dispatchEvent(new Event('afterprint'));
+    };
+    document.getElementById('btnPrintRelacao').click();
+    const linhas = [...document.querySelectorAll('#printArea tbody tr')]
+      .map((tr) => tr.children[2].textContent.trim());
+    const resultado = {
+      chamadas,
+      linhas,
+      filtros: document.querySelector('#printArea .print-filtros').textContent.trim(),
+      printing: document.body.classList.contains('printing'),
+    };
+    window.print = original;
+    document.getElementById('printArea').innerHTML = '';
+    return resultado;
+  });
+}
+
 async function closeDialogs() {
   await page.evaluate(() => {
     for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
@@ -283,6 +308,76 @@ try {
       && painelFinanceiro.efetivoMenor
       && painelFinanceiro.linhasNoCard,
     JSON.stringify(painelFinanceiro));
+
+  const nomesVisiveis = await page.evaluate(() =>
+    [...document.querySelectorAll('#rosterBody tr')]
+      .map((tr) => tr.querySelector('.nm-btn').textContent.trim()));
+  const impressaoTodos = await imprimirRelacaoTeste();
+  ok('sem filtro e sem seleção imprime a relação que está aparecendo',
+    impressaoTodos.chamadas === 1 && !impressaoTodos.printing
+      && JSON.stringify(impressaoTodos.linhas) === JSON.stringify(nomesVisiveis)
+      && !impressaoTodos.filtros.includes('Seleção:'),
+    JSON.stringify({ visiveis: nomesVisiveis.length, impressao: impressaoTodos }));
+
+  const nomesSelecionados = [];
+  for (let i = 0; i < 3; i++) {
+    nomesSelecionados.push(await page.evaluate((indice) => {
+      const tr = document.querySelectorAll('#rosterBody tr')[indice];
+      const nome = tr.querySelector('.nm-btn').textContent.trim();
+      tr.querySelector('input[type=checkbox]').click();
+      return nome;
+    }, i));
+  }
+  const impressaoSelecionados = await imprimirRelacaoTeste();
+  ok('linhas selecionadas são impressas apenas elas',
+    impressaoSelecionados.chamadas === 1 && !impressaoSelecionados.printing
+      && JSON.stringify(impressaoSelecionados.linhas) === JSON.stringify(nomesSelecionados)
+      && impressaoSelecionados.filtros.includes('Seleção: linhas selecionadas'),
+    JSON.stringify({ selecionados: nomesSelecionados, impressao: impressaoSelecionados }));
+
+  await page.evaluate(() => {
+    selected.clear();
+    renderRoster();
+    const filtro = document.getElementById('filterStatus');
+    filtro.value = 'vermelho';
+    filtro.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  const nomesFiltrados = await page.evaluate(() =>
+    [...document.querySelectorAll('#rosterBody tr')]
+      .map((tr) => tr.querySelector('.nm-btn').textContent.trim()));
+  const impressaoFiltrados = await imprimirRelacaoTeste();
+  ok('sem seleção imprime apenas as linhas filtradas',
+    nomesFiltrados.length > 0 && nomesFiltrados.length < nomesVisiveis.length
+      && impressaoFiltrados.chamadas === 1 && !impressaoFiltrados.printing
+      && JSON.stringify(impressaoFiltrados.linhas) === JSON.stringify(nomesFiltrados)
+      && impressaoFiltrados.filtros.includes('status Programa concluído')
+      && !impressaoFiltrados.filtros.includes('Seleção:'),
+    JSON.stringify({ filtrados: nomesFiltrados.length, impressao: impressaoFiltrados }));
+
+  const nomeSelecionadoFiltrado = await page.evaluate(() => {
+    const tr = document.querySelectorAll('#rosterBody tr')[1];
+    const nome = tr.querySelector('.nm-btn').textContent.trim();
+    tr.querySelector('input[type=checkbox]').click();
+    return nome;
+  });
+  const impressaoFiltradaComSelecao = await imprimirRelacaoTeste();
+  ok('com filtro e seleção imprime somente a linha selecionada',
+    impressaoFiltradaComSelecao.chamadas === 1 && !impressaoFiltradaComSelecao.printing
+      && JSON.stringify(impressaoFiltradaComSelecao.linhas)
+        === JSON.stringify([nomeSelecionadoFiltrado])
+      && impressaoFiltradaComSelecao.filtros.includes('Seleção: linhas selecionadas'),
+    JSON.stringify({
+      selecionado: nomeSelecionadoFiltrado,
+      filtrados: nomesFiltrados.length,
+      impressao: impressaoFiltradaComSelecao,
+    }));
+
+  await page.evaluate(() => {
+    selected.clear();
+    el.search.value = '';
+    el.filterStatus.value = '';
+    el.filterStatus.dispatchEvent(new Event('change', { bubbles: true }));
+  });
 
   ok('todo militar cadastrado recebe exatamente uma conta do tipo Usuário',
     await page.evaluate(() => militares.every((m) => {

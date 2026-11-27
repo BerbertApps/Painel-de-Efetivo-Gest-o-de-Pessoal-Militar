@@ -6162,7 +6162,8 @@ function toast(msg, kind, ms) {
    ============================================================ */
 /* A impressão não reaproveita a tela: monta um documento limpo em #printArea e
    deixa o CSS de @media print esconder o resto. Assim a ficha sai sem os
-   painéis roláveis e a relação sai só com o que está filtrado. */
+   painéis roláveis e a relação sai com a seleção, com o filtro ou com o efetivo
+   visível, nessa ordem de prioridade. */
 function seloEmissao() {
   return "Emitido em " + agoraHistorico() + " · " + usuarioAtual();
 }
@@ -6325,17 +6326,21 @@ function imprimirFicha() {
   imprimirAgora(() => { if (reabrir) abrirFicha(m.id); });
 }
 
-function montarPrintRelacao(lista) {
+function montarPrintRelacao(lista, opcoes = {}) {
   const doc = novoDocumentoImpressao("Relação de militares");
 
+  const somenteSelecionados = !!opcoes.somenteSelecionados;
   const termo = el.search.value.trim();
   const filtro = el.filterStatus.value;
   const partes = [];
+  if (somenteSelecionados) partes.push("linhas selecionadas");
   if (termo) partes.push('busca "' + termo + '"');
   if (filtro) partes.push("status " + STATUS_LABEL[filtro]);
   const p = document.createElement("p");
   p.className = "print-filtros";
-  p.textContent = (partes.length ? "Filtros: " + partes.join("; ") + " · " : "")
+  p.textContent = (partes.length
+    ? (somenteSelecionados ? "Seleção: " : "Filtros: ") + partes.join("; ") + " · "
+    : "")
     + lista.length + (lista.length === 1 ? " registro" : " registros")
     + (lista.length === militares.length ? "" : " de " + militares.length);
   doc.appendChild(p);
@@ -6392,12 +6397,17 @@ function imprimirRelacao() {
     toast("Seu nível de acesso não permite imprimir.", "err");
     return;
   }
-  const lista = militaresFiltrados();
+  const visiveis = militaresFiltrados();
+  const selecionados = visiveis.filter((m) => selected.has(m.id));
+  /* A seleção tem prioridade: se alguma linha visível estiver marcada, sai
+     somente ela. Sem seleção, sai o que está filtrado; sem filtro, a relação
+     inteira que aparece na tela. */
+  const lista = selecionados.length ? selecionados : visiveis;
   if (!lista.length) {
     toast("Nenhum militar para imprimir com os filtros atuais.", "err");
     return;
   }
-  montarPrintRelacao(lista);
+  montarPrintRelacao(lista, { somenteSelecionados: selecionados.length > 0 });
   imprimirAgora();
 }
 

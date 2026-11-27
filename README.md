@@ -58,6 +58,8 @@ A relação também mostra **Aluguel (US$)** e **Diferença (US$)**, na tela e n
 
 O NIP não é exibido na relação nem na relação impressa. Ele continua consultável na ficha do militar (clique no nome) e pela busca da relação.
 
+O botão **Imprimir relação** respeita a seleção: imprime somente as linhas marcadas. Sem linha selecionada, imprime apenas as linhas filtradas; sem filtro, imprime toda a relação que está aparecendo.
+
 Os registros são montados em tempo de execução a partir da própria tabela de fatores, então novas localidades entram no exemplo automaticamente.
 
 ## Aluguel
