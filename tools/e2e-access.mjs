@@ -8,7 +8,7 @@ import { resolve } from 'node:path';
 
 const EDGE = process.env.EDGE_PATH
   || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
-const APP = pathToFileURL(resolve(process.argv[2] || 'dashboard-militares.html')).href;
+const APP = pathToFileURL(resolve(process.argv[2] || 'dashboard-militares.html')).href + '?semCsv=1';
 
 let failures = 0;
 const ok = (name, cond, extra = '') => {

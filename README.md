@@ -13,6 +13,15 @@ npm install
 npm run build
 ```
 
+Para testes locais com a relação real, embuta o CSV (ela só é usada quando o navegador não tem dados salvos):
+
+```powershell
+$env:EMBUTIR_CSV = "1"
+npm run build
+```
+
+O CSV não é versionado. A build padrão nunca inclui esses dados.
+
 ## Testes
 
 ```powershell

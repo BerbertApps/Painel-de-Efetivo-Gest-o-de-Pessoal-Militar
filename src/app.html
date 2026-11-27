@@ -1645,6 +1645,12 @@ try{
 const LAND_PATH = "__LAND_JS__";
 
 const STORE_KEY = "militares_data";
+/* Relação inicial opcional, embutida pela build quando o CSV local existe.
+   Só é usada se o navegador ainda não tiver dados salvos. */
+const CSV_INICIAL = __CSV_INICIAL__;
+/* ?semCsv=1 desliga a carga inicial apenas nos testes automatizados, que usam
+   a relação fictícia e conferem contagens fixas. */
+const CSV_INICIAL_ATIVO = CSV_INICIAL.trim() && !new URLSearchParams(location.search).has("semCsv");
 /* Quem está conectado fica na sessão para assinar o histórico de alterações. */
 const USUARIO_KEY = "militares_usuario";
 /* Contas, sessão e papel atual. A sessão é por aba/navegador; as contas e os
@@ -4960,17 +4966,19 @@ function parseCSV(text, delim) {
 
 let parsedImport = null;
 
-function analisarCSV() {
-  const texto = el.csvText.value;
-  if (!texto.trim()) { parsedImport = null; el.csvPreview.hidden = true; el.iConfirm.disabled = true; return; }
+/* Converte um texto CSV em registros. É usado pela importação manual e pela
+   relação inicial embutida na build, para as duas trilhas usarem as mesmas
+   regras de colunas, datas e máscaras. */
+function registrosDeCSV(texto) {
+  if (!texto.trim()) return { registros: [], problemas: [], recognized: [] };
 
   const linhas = parseCSV(texto, detectarDelimitador(texto));
   if (linhas.length < 2) {
-    parsedImport = null;
-    el.csvPreview.hidden = false;
-    el.csvPreview.innerHTML = '<div class="preview-row"><span>Problema</span><span>É necessário um cabeçalho e ao menos uma linha de dados.</span></div>';
-    el.iConfirm.disabled = true;
-    return;
+    return {
+      registros: [],
+      problemas: ["É necessário um cabeçalho e ao menos uma linha de dados."],
+      recognized: []
+    };
   }
 
   const mapa = mapearColunas(linhas[0]);
@@ -5082,7 +5090,31 @@ function analisarCSV() {
     });
   }
 
-  parsedImport = { registros, problemas, recognized };
+  return { registros, problemas, recognized };
+}
+
+function analisarCSV() {
+  const texto = el.csvText.value;
+  if (!texto.trim()) { parsedImport = null; el.csvPreview.hidden = true; el.iConfirm.disabled = true; return; }
+
+  const resultado = registrosDeCSV(texto);
+  parsedImport = resultado;
+
+  if (!resultado.registros.length) {
+    el.csvPreview.hidden = false;
+    el.csvPreview.innerHTML = "";
+    const row = document.createElement("div");
+    row.className = "preview-row";
+    const a = document.createElement("span"), b = document.createElement("span");
+    a.textContent = "Problema";
+    b.textContent = resultado.problemas.join("  ·  ");
+    row.append(a, b);
+    el.csvPreview.appendChild(row);
+    el.iConfirm.disabled = true;
+    return;
+  }
+
+  const { registros, problemas, recognized } = resultado;
 
   const st = { verde: 0, amarelo: 0, vermelho: 0 };
   registros.forEach((r) => st[status(r.fim)]++);
@@ -6714,6 +6746,16 @@ async function iniciarApp() {
     appIniciado = true;
     buildGrid();
     militares = load();
+    if (!militares.length && CSV_INICIAL_ATIVO) {
+      const inicial = registrosDeCSV(CSV_INICIAL);
+      if (inicial.registros.length) {
+        militares = inicial.registros;
+        save();
+        if (inicial.problemas.length) {
+          console.warn("Relação inicial importada com avisos:", inicial.problemas);
+        }
+      }
+    }
     preencherPaises($("fPais"), "Brasil");
     preencherEstados($("fEstado"), "Brasil", "");
     syncEstado();
