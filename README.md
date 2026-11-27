@@ -4,7 +4,7 @@ Aplicação autocontida em HTML único, sem internet, para acompanhar a distribu
 
 ## Executar
 
-Abra `dashboard-militares.html` diretamente no navegador. Não é necessário servidor nem conexão com a internet: fontes, mapa e imagem de login estão embutidos no próprio arquivo.
+Abra `index.html` diretamente no navegador. Não é necessário servidor nem conexão com a internet: fontes, mapa e imagem de login estão embutidos no próprio arquivo.
 
 Para gerar novamente o HTML final a partir de `src/app.html`:
 
@@ -24,7 +24,7 @@ O CSV não é versionado. A build padrão nunca inclui esses dados.
 
 ## Vercel
 
-Quando a build roda na Vercel, o script também gera `public/index.html`, e o `vercel.json` define `public` como diretório de saída. Como `EMBUTIR_CSV` não é definido lá, a versão publicada não contém os dados reais do CSV.
+Quando a build roda na Vercel, o script gera `index.html` na raiz e copia uma versão limpa para `public/index.html`; o `vercel.json` define `public` como diretório de saída. Como `EMBUTIR_CSV` não é definido lá, a versão publicada não contém os dados reais do CSV.
 
 ## Testes
 
@@ -62,7 +62,7 @@ Os registros são montados em tempo de execução a partir da própria tabela de
 - `tools/build.mjs` — embute fontes, mapa e imagem de login no HTML final.
 - `tools/e2e-access.mjs` — testes end-to-end de acesso.
 - `assets/` — fontes, traçado do mapa e imagens usadas na build.
-- `dashboard-militares.html` — aplicação pronta para uso, gerada pela build.
+- `index.html` — aplicação pronta para uso, gerada pela build e ignorada pelo Git (a build local pode conter o CSV real).
 - `ACESSOS.md` — detalhamento dos níveis e regras de acesso.
 
 A relação real contendo nomes e NIPs não é versionada. Use os dados de exemplo ou importe uma planilha localmente.

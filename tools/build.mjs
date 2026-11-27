@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const SRC = 'src/app.html';
-const OUT = 'dashboard-militares.html';
+const OUT = 'index.html';
 
 const html = readFileSync(SRC, 'utf8');
 const fonts = readFileSync('assets/fonts.css', 'utf8').trimEnd();
@@ -60,7 +60,7 @@ if (process.env.VERCEL === '1') {
 // Parse the shipped <script> before declaring success — a stray brace only
 // shows up as a blank page otherwise.
 const js = out.slice(out.lastIndexOf('<script>') + 8, out.lastIndexOf('</scr' + 'ipt>'));
-const tmp = join(tmpdir(), 'dashboard-militares.syntax-check.js');
+const tmp = join(tmpdir(), 'index.syntax-check.js');
 writeFileSync(tmp, js, 'utf8');
 try {
   execFileSync(process.execPath, ['--check', tmp], { stdio: 'pipe' });
