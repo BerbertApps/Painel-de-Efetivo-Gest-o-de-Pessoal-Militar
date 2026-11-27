@@ -1,7 +1,7 @@
 // Build step: inlines the base64 webfonts and the pre-generated Natural Earth
 // coastline into src/app.html, producing the single self-contained artifact.
 // Run: node tools/build.mjs
-import { readFileSync, writeFileSync, statSync } from 'node:fs';
+import { readFileSync, writeFileSync, statSync, mkdirSync, copyFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -47,6 +47,15 @@ for (const t of ['/*@FONTS@*/', '__LAND_D__', '__LAND_JS__', '__LOGIN_IMG__', '_
 }
 
 writeFileSync(OUT, out, 'utf8');
+
+// No Vercel, o diretório de saída é "public" e o arquivo precisa se chamar
+// index.html. Fora da Vercel, nada disso é criado — evita publicar acidentalmente
+// uma build local que tenha EMBUTIR_CSV=1.
+if (process.env.VERCEL === '1') {
+  mkdirSync('public', { recursive: true });
+  copyFileSync(OUT, 'public/index.html');
+  console.log('  public     index.html gerado para o deploy');
+}
 
 // Parse the shipped <script> before declaring success — a stray brace only
 // shows up as a blank page otherwise.

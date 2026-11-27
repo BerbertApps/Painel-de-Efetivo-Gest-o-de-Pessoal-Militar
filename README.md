@@ -22,6 +22,10 @@ npm run build
 
 O CSV não é versionado. A build padrão nunca inclui esses dados.
 
+## Vercel
+
+Quando a build roda na Vercel, o script também gera `public/index.html`, e o `vercel.json` define `public` como diretório de saída. Como `EMBUTIR_CSV` não é definido lá, a versão publicada não contém os dados reais do CSV.
+
 ## Testes
 
 ```powershell
